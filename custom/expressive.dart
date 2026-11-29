@@ -9557,7 +9557,7 @@ String? xpLastFeedError;
 
 String xpErrorText(Object? e) {
   var s = e is PlatformException ? (e.message ?? e.code) : '$e';
-  s = s.replaceFirst('Exception: ', '').replaceFirst('IOException: ', '');
+  s = s.replaceFirst(RegExp(r'^(java\.io\.)?[A-Za-z]*Exception:\s*'), '');
   return s.length > 220 ? '${s.substring(0, 220)}...' : s;
 }
 

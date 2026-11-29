@@ -1437,6 +1437,14 @@ object Account {
     private const val FALLBACK_CLIENT_VERSION = "1.20261118.01.00"
     @Volatile private var liveVersion: String? = null
     @Volatile private var visitorData: String? = null
+    /** The exact InnerTube context the YouTube Music website boots with. */
+    @Volatile private var pageContext: JSONObject? = null
+    @Volatile private var apiKey: String? = null
+    /** Index into [VERSION_FALLBACKS] once the page-provided setup has been rejected. */
+    @Volatile private var fallbackStep = -1
+    private val VERSION_FALLBACKS = listOf(
+        "1.20261118.01.00", "1.20261028.01.00", "1.20260930.01.00", "1.20260708.01.00", "1.20260415.01.00",
+    )
     @Volatile private var configAt = 0L
     @Volatile private var webRefreshAt = 0L
     private val CLIENT_VERSION: String get() = liveVersion ?: FALLBACK_CLIENT_VERSION
@@ -1522,11 +1530,50 @@ object Account {
             val html = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
             Regex("\"INNERTUBE_CLIENT_VERSION\"\\s*:\\s*\"([0-9.]+)\"").find(html)?.groupValues?.get(1)?.let { liveVersion = it }
             Regex("\"VISITOR_DATA\"\\s*:\\s*\"([^\"]+)\"").find(html)?.groupValues?.get(1)?.let { visitorData = it }
+            Regex("\"INNERTUBE_API_KEY\"\\s*:\\s*\"([^\"]+)\"").find(html)?.groupValues?.get(1)?.let { apiKey = it }
+            jsonAfter(html, "\"INNERTUBE_CONTEXT\":")?.let { ctx ->
+                if (ctx.optJSONObject("client")?.optString("clientName") == "WEB_REMIX") {
+                    pageContext = ctx
+                    ctx.optJSONObject("client")?.optString("clientVersion")?.takeIf { it.isNotEmpty() }?.let { liveVersion = it }
+                }
+            }
+            fallbackStep = -1
             configAt = System.currentTimeMillis()
         } catch (_: Throwable) {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** Parses the JSON object that follows [marker] in a page. */
+    private fun jsonAfter(html: String, marker: String): JSONObject? {
+        val at = html.indexOf(marker)
+        if (at < 0) return null
+        var i = html.indexOf('{', at + marker.length)
+        if (i < 0) return null
+        val start = i
+        var depth = 0
+        var inStr = false
+        var esc = false
+        while (i < html.length) {
+            val c = html[i]
+            if (inStr) {
+                if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false
+            } else when (c) {
+                '"' -> inStr = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return try {
+                        JSONObject(html.substring(start, i + 1))
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            }
+            i++
+        }
+        return null
     }
 
     /**
@@ -1695,8 +1742,26 @@ object Account {
             if (!authProblem && !clientProblem) throw e
             // Fresh page config, fresh cookies, then one more try.
             refreshConfig(force = true)
-            if (auth) refreshSessionInBackground(wait = true)
-            val r = callOnce(endpoint, JSONObject(body.toString()), auth)
+            if (auth && authProblem) refreshSessionInBackground(wait = true)
+            var r: JSONObject? = null
+            var last: Throwable = e
+            // If YouTube still says "invalid argument", step through simpler setups
+            // (plain context, then other known web versions) and keep whichever works.
+            val start = fallbackStep
+            for (step in start until VERSION_FALLBACKS.size) {
+                fallbackStep = step
+                try {
+                    r = callOnce(endpoint, JSONObject(body.toString()), auth)
+                    break
+                } catch (t: Throwable) {
+                    last = t
+                    if (t.message?.contains("HTTP 400") != true) break
+                }
+            }
+            if (r == null) {
+                fallbackStep = -1
+                throw last
+            }
             if (auth && loggedOut(r)) {
                 throw IOException("Your YouTube Music sign-in expired. Sign out and sign in again in Settings.")
             }
@@ -1713,10 +1778,29 @@ object Account {
             .put("clientVersion", CLIENT_VERSION)
             .put("hl", locale.language.ifEmpty { "en" })
             .put("gl", locale.country.takeIf { it.length == 2 } ?: "US")
-        visitorData?.let { client.put("visitorData", it) }
-        body.put("context", JSONObject().put("client", client).put("user", JSONObject()))
+        val step = fallbackStep
+        val page = pageContext
+        val version: String
+        if (step < 0 && page != null) {
+            // Send exactly what the website sends, with our language.
+            val ctx = JSONObject(page.toString())
+            val pc = ctx.optJSONObject("client") ?: JSONObject().also { ctx.put("client", it) }
+            pc.put("hl", client.optString("hl")).put("gl", client.optString("gl"))
+            ctx.remove("request")
+            body.put("context", ctx)
+            version = pc.optString("clientVersion").ifEmpty { CLIENT_VERSION }
+        } else if (step < 0) {
+            visitorData?.let { client.put("visitorData", it) }
+            body.put("context", JSONObject().put("client", client).put("user", JSONObject()))
+            version = CLIENT_VERSION
+        } else {
+            version = VERSION_FALLBACKS[step]
+            client.put("clientVersion", version)
+            body.put("context", JSONObject().put("client", client))
+        }
 
-        val conn = URL("$YTM/youtubei/v1/$endpoint?prettyPrint=false").openConnection() as HttpURLConnection
+        val keyParam = apiKey?.let { "&key=$it" } ?: ""
+        val conn = URL("$YTM/youtubei/v1/$endpoint?prettyPrint=false$keyParam").openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 30_000
@@ -1728,8 +1812,8 @@ object Account {
             conn.setRequestProperty("X-Origin", YTM)
             conn.setRequestProperty("Referer", "$YTM/")
             conn.setRequestProperty("X-YouTube-Client-Name", "67")
-            conn.setRequestProperty("X-YouTube-Client-Version", CLIENT_VERSION)
-            visitorData?.let { conn.setRequestProperty("X-Goog-Visitor-Id", it) }
+            conn.setRequestProperty("X-YouTube-Client-Version", version)
+            if (step < 0) visitorData?.let { conn.setRequestProperty("X-Goog-Visitor-Id", it) }
             if (auth) {
                 val c = cookies() ?: throw IOException("Not signed in to YouTube Music")
                 conn.setRequestProperty("Cookie", c)
