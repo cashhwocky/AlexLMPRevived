@@ -4569,11 +4569,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
         _dockOverlay = true;
 
         if (true) {
-          return switch (appState.str('xp_layout', 'stream')) {
-            'playmusic' => PmShell(aiChatBuilder: _aiPageStd),
-            'expressive' => XpShell(aiChatBuilder: _aiPageStd),
-            _ => SpShell(aiChatBuilder: _aiPageStd),
-          };
+          return SpShell(aiChatBuilder: _aiPageStd);
         }
         if (appState.appStyle == 'bloom') {
           return _bloomScaffold(context, pal, tracks);

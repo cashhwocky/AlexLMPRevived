@@ -20,7 +20,7 @@ import 'revived_shell.dart';
 
 const Color kXpDefaultSeed = Color(0xFFFF5722);
 
-String get xpLayout => appState.str('xp_layout', 'stream');
+String get xpLayout => 'stream';
 
 /// Stream layout is dark by default, Play Music is light by default.
 bool get xpLightMode => appState.str('xp_theme', xpLayout == 'stream' ? 'dark' : 'light') == 'light';
@@ -3874,7 +3874,7 @@ class XpPlayerScreen extends StatelessWidget {
               body: Center(child: Text('Nothing playing', style: xpT(18, c: cs.onSurfaceVariant))),
             );
           }
-          final style = appState.str('xp_player', 'stream');
+          const style = 'stream';
           Widget body;
           switch (style) {
             case 'canvas':
@@ -4189,7 +4189,6 @@ void _xpMoreSheet(BuildContext context, TrackItem t) {
             );
         return SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            item(Icons.style_rounded, 'Player style', () => showXpPlayerStylePicker(context)),
             item(Icons.equalizer_rounded, 'Sound & tools', () => showXpToolsSheet(context)),
             item(Icons.playlist_add_rounded, 'Add to playlist',
                 () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t)),
@@ -6542,41 +6541,24 @@ class XpSettingsPage extends StatelessWidget {
             SliverToBoxAdapter(
               child: Column(children: [
                 xpSettingsGroup(context, 'Look', [
-                  xpSettingsRow(context, Icons.dashboard_customize_rounded, 'Layout',
-                      _xpStyleName(kPmLayouts, xpLayout),
-                      () => showXpChoiceSheet(context, 'Layout', 'xp_layout', 'stream', kPmLayouts)),
-                  xpSettingsToggle(context, Icons.dark_mode_rounded, 'Dark theme', 'Light or dark, in any layout',
+                  xpSettingsToggle(context, Icons.dark_mode_rounded, 'Dark theme', 'Turn off for the light theme',
                       !xpLightMode, (v) => appState.setStr('xp_theme', v ? 'dark' : 'light')),
                   xpSettingsToggle(context, Icons.palette_rounded, 'Colors from album art', 'Off keeps the orange accent',
                       appState.b('xp_dynamic', false), (v) => appState.setB('xp_dynamic', v)),
-                ]),
-                xpSettingsGroup(context, 'Home & tabs', [
-                  xpSettingsRow(context, Icons.home_rounded, 'Home style',
-                      _xpStyleName(kXpHomeStyles, appState.str('xp_home_style', 'expressive')),
-                      () => showXpChoiceSheet(context, 'Home style', 'xp_home_style', 'expressive', kXpHomeStyles)),
-                  xpSettingsRow(context, Icons.space_dashboard_rounded, 'Tab bar style',
-                      _xpStyleName(kXpNavStyles, appState.str('xp_nav_style', 'docked')),
-                      () => showXpChoiceSheet(context, 'Tab bar style', 'xp_nav_style', 'docked', kXpNavStyles)),
-                  xpSettingsToggle(context, Icons.insights_rounded, 'Stats tab', 'Show your stats as a tab',
-                      appState.b('xp_tab_stats'), (v) => appState.setB('xp_tab_stats', v)),
-                  xpSettingsToggle(context, Icons.auto_awesome_rounded, 'AI tab', 'Chat with AI from the tab bar',
-                      appState.b('xp_tab_ai'), (v) => appState.setB('xp_tab_ai', v)),
-                  xpSettingsToggle(context, Icons.search_rounded, 'Search tab', 'Turn off to search from the top of Home',
-                      appState.b('xp_tab_search', true), (v) => appState.setB('xp_tab_search', v)),
+                  xpSettingsToggle(context, Icons.speed_rounded, 'High refresh rate', 'Smoother animations',
+                      appState.b('high_refresh', true), (v) {
+                    appState.setB('high_refresh', v);
+                    applyNativeSettings();
+                  }),
                   xpSettingsRow(context, Icons.start_rounded, 'Open the app on',
-                      const {'home': 'Home', 'library': 'Library', 'search': 'Search'}[appState.str('xp_start_tab', 'home')] ?? 'Home',
+                      const {'home': 'Home', 'library': 'Your Library', 'search': 'Search'}[appState.str('xp_start_tab', 'home')] ?? 'Home',
                       () => showXpChoiceSheet(context, 'Open the app on', 'xp_start_tab', 'home', const [
                             ('home', 'Home', 'Your feed and mixes', Icons.home_rounded),
-                            ('library', 'Library', 'Your playlists and saved music', Icons.library_music_rounded),
-                            ('search', 'Search', 'Straight to the search bar', Icons.search_rounded),
+                            ('search', 'Search', 'Straight to search', Icons.search_rounded),
+                            ('library', 'Your Library', 'Your playlists and saved music', Icons.library_music_rounded),
                           ])),
                 ]),
                 xpSettingsGroup(context, 'Player', [
-                  xpSettingsRow(context, Icons.style_rounded, 'Player style',
-                      xpPlayerStyleName(appState.str('xp_player', 'stream')), () => showXpPlayerStylePicker(context)),
-                  xpSettingsToggle(context, Icons.crop_square_rounded, 'Rounded square album art', 'Or tap the art in the player',
-                      appState.str('xp_art_shape', 'cookie') == 'square',
-                      (v) => appState.setStr('xp_art_shape', v ? 'square' : 'cookie')),
                   xpSettingsRow(context, Icons.equalizer_rounded, 'Sound & tools', 'EQ, speed, pitch, crossfade',
                       () => showXpToolsSheet(context)),
                   xpSettingsRow(context, Icons.bedtime_rounded, 'Sleep timer', audioHandler.sleepLabel.value ?? 'Off',
@@ -6593,15 +6575,6 @@ class XpSettingsPage extends StatelessWidget {
                       appState.b('autoplay_radio'), (v) => appState.setB('autoplay_radio', v)),
                   xpSettingsToggle(context, Icons.bolt_rounded, 'Prefetch next song', 'Instant skips',
                       appState.b('prefetch_next', true), (v) => appState.setB('prefetch_next', v)),
-                ]),
-                xpSettingsGroup(context, 'Look', [
-                  xpSettingsToggle(context, Icons.palette_rounded, 'Colors from album art', 'The whole app follows the song',
-                      appState.b('xp_dynamic', false), (v) => appState.setB('xp_dynamic', v)),
-                  xpSettingsToggle(context, Icons.speed_rounded, 'High refresh rate', 'Smoother animations',
-                      appState.b('high_refresh', true), (v) {
-                    appState.setB('high_refresh', v);
-                    applyNativeSettings();
-                  }),
                 ]),
                 xpSettingsGroup(context, 'Account & data', [
                   xpSettingsRow(context, Icons.account_circle_rounded,
