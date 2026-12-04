@@ -5254,7 +5254,9 @@ class SpSearchPage extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 8),
             child: XpPress(
               amount: 0.3,
-              onTap: () => Navigator.of(context).push(xpRoute(const Scaffold(body: XpSearchPage(back: true)))),
+              onTap: () => Navigator.of(context).push(xpRoute(spTidalFirst()
+                  ? const TidalSearchPage()
+                  : const Scaffold(body: XpSearchPage(back: true)))),
               child: Container(
                 decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(24)),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -5275,8 +5277,11 @@ class SpSearchPage extends StatelessWidget {
               ? const SizedBox.shrink()
               : Padding(
                   padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-                  child: spPill(context, Icons.waves_rounded, 'Search TIDAL', false,
-                      () => Navigator.of(context).push(xpRoute(const TidalSearchPage()))),
+                  child: spTidalFirst()
+                      ? spPill(context, Icons.play_circle_outline_rounded, 'Search YouTube Music', false,
+                          () => Navigator.of(context).push(xpRoute(const Scaffold(body: XpSearchPage(back: true)))))
+                      : spPill(context, Icons.waves_rounded, 'Search TIDAL', false,
+                          () => Navigator.of(context).push(xpRoute(const TidalSearchPage()))),
                 ),
         ),
       ),
@@ -5619,7 +5624,7 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
   }
 }
 
-// ── Player ──
+// ── Player (the OG AlexLMP "Modern" player) ──
 class _SpPlayer extends StatelessWidget {
   final TrackItem track;
   const _SpPlayer({required this.track});
@@ -5628,66 +5633,73 @@ class _SpPlayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final t = track;
-    return LayoutBuilder(builder: (context, c) {
-      final art = max(160.0, min(c.maxWidth - 48, c.maxHeight - 350));
-      return Column(children: [
-        // Top bar
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
-          child: Row(children: [
-            IconButton(
-              icon: Icon(Icons.keyboard_arrow_down_rounded, size: 32, color: cs.onSurface),
-              onPressed: () => Navigator.maybePop(context),
-            ),
-            Expanded(
-              child: Text(
-                'Playing from ${t.album.isEmpty || t.album == 'Unknown Album' ? t.artist : t.album}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: xpT(12.5, w: FontWeight.w600, c: cs.onSurfaceVariant),
-              ),
-            ),
-            IconButton(icon: Icon(Icons.more_horiz_rounded, color: cs.onSurface), onPressed: () => _xpMoreSheet(context, t)),
-          ]),
-        ),
+    final fg = cs.onSurface;
+    Widget roundBtn(IconData icon, String tip, VoidCallback onTap) =>
+        XpIconBtn(icon, size: 44, bg: Colors.transparent, fg: fg, tip: tip, onTap: onTap);
+    Widget circle(IconData icon, VoidCallback onTap) => XpPress(
+          amount: 0.8,
+          onTap: onTap,
+          child: Container(
+            width: 66,
+            height: 66,
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: fg.withOpacity(0.24), width: 1.5)),
+            child: Icon(icon, color: fg, size: 32),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SizedBox(height: 6),
+        Row(children: [
+          roundBtn(Icons.keyboard_arrow_down_rounded, 'Close', () => Navigator.maybePop(context)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text('now playing', textAlign: TextAlign.center, style: xpT(14, w: FontWeight.w600, ls: 1.2, c: fg.withOpacity(0.7))),
+          ),
+          roundBtn(Icons.lyrics_outlined, 'Lyrics', () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t)))),
+          roundBtn(Icons.queue_music_rounded, 'Queue', () => showXpQueueSheet(context)),
+        ]),
         Expanded(
-          child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            GestureDetector(
-              onDoubleTap: () {
-                HapticFeedback.mediumImpact();
-                appState.toggleLike(t.id);
-              },
-              onHorizontalDragEnd: (d) {
-                final v = d.primaryVelocity ?? 0;
-                if (v < -300) audioHandler.skipToNext();
-                if (v > 300) audioHandler.skipToPrevious();
-              },
-              child: StreamBuilder<bool>(
-                stream: audioHandler.player.playingStream,
-                initialData: audioHandler.player.playing,
-                builder: (context, p) => AnimatedScale(
-                  scale: p.data == true ? 1 : 0.94,
-                  duration: const Duration(milliseconds: 400),
-                  curve: Curves.easeOutCubic,
-                  child: Container(
-                    width: art,
-                    height: art,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(22),
-                      color: cs.surfaceContainerHigh,
-                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.45), blurRadius: 30, offset: const Offset(0, 14))],
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      child: KeyedSubtree(
-                        key: ValueKey(t.id),
-                        child: SizedBox.expand(
-                          child: FittedBox(
-                            fit: BoxFit.cover,
-                            clipBehavior: Clip.hardEdge,
-                            child: SizedBox(width: 600, height: 600, child: xpTrackArt(t, hiRes: true)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: GestureDetector(
+                  onDoubleTap: () {
+                    HapticFeedback.mediumImpact();
+                    appState.toggleLike(t.id);
+                  },
+                  onHorizontalDragEnd: (d) {
+                    final v = d.primaryVelocity ?? 0;
+                    if (v < -300) audioHandler.skipToNext();
+                    if (v > 300) audioHandler.skipToPrevious();
+                  },
+                  child: StreamBuilder<bool>(
+                    stream: audioHandler.player.playingStream,
+                    initialData: audioHandler.player.playing,
+                    builder: (context, p) => AnimatedScale(
+                      scale: p.data == true ? 1.0 : 0.94,
+                      duration: const Duration(milliseconds: 380),
+                      curve: Curves.easeOutBack,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(26),
+                          color: cs.surfaceContainerHigh,
+                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.5), blurRadius: 34, offset: const Offset(0, 16))],
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 320),
+                          child: KeyedSubtree(
+                            key: ValueKey(t.id),
+                            child: SizedBox.expand(
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                clipBehavior: Clip.hardEdge,
+                                child: SizedBox(width: 600, height: 600, child: xpTrackArt(t, hiRes: true)),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -5696,88 +5708,118 @@ class _SpPlayer extends StatelessWidget {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(children: [
-                ListenableBuilder(
-                  listenable: appState,
-                  builder: (context, _) {
-                    final liked = appState.isLiked(t.id);
-                    return Row(children: [
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(23, w: FontWeight.w700)),
-                          const SizedBox(height: 2),
-                          GestureDetector(
-                            onTap: () => goToArtist(context, t),
-                            child: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                style: xpT(15, w: FontWeight.w500, c: cs.onSurfaceVariant)),
-                          ),
-                        ]),
-                      ),
-                      XpPress(
-                        onTap: () {
-                          HapticFeedback.mediumImpact();
-                          appState.toggleLike(t.id);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                              size: 28, color: liked ? cs.primary : cs.onSurface),
-                        ),
-                      ),
-                    ]);
-                  },
-                ),
-                const SizedBox(height: 14),
-                _SpSeek(track: t),
-                const SizedBox(height: 8),
-                StreamBuilder<PlaybackState>(
-                  stream: audioHandler.playbackState,
-                  builder: (context, snap) {
-                    final shuffle = snap.data?.shuffleMode == AudioServiceShuffleMode.all;
-                    final repeat = snap.data?.repeatMode ?? AudioServiceRepeatMode.none;
-                    return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      XpIconBtn(Icons.shuffle_rounded, size: 46, bg: Colors.transparent,
-                          fg: shuffle ? cs.primary : cs.onSurfaceVariant, tip: 'Shuffle',
-                          onTap: () => audioHandler.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all)),
-                      XpIconBtn(Icons.skip_previous_rounded, size: 56, bg: Colors.transparent, fg: cs.onSurface, onTap: audioHandler.skipToPrevious),
-                      XpPlayButton(size: 72, bg: cs.onSurface, fg: cs.surface, pausedShape: XpShape.circle, playingShape: XpShape.circle),
-                      XpIconBtn(Icons.skip_next_rounded, size: 56, bg: Colors.transparent, fg: cs.onSurface, onTap: audioHandler.skipToNext),
-                      XpIconBtn(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
-                          size: 46, bg: Colors.transparent,
-                          fg: repeat != AudioServiceRepeatMode.none ? cs.primary : cs.onSurfaceVariant, tip: 'Repeat', onTap: () {
-                        audioHandler.setRepeatMode(switch (repeat) {
-                          AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
-                          AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
-                          _ => AudioServiceRepeatMode.none,
-                        });
-                      }),
-                    ]);
-                  },
-                ),
-                const SizedBox(height: 18),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  XpIconBtn(Icons.tune_rounded, size: 42, bg: Colors.transparent, fg: cs.onSurfaceVariant, tip: 'Sound',
-                      onTap: () => showXpToolsSheet(context)),
-                  XpIconBtn(Icons.lyrics_outlined, size: 42, bg: Colors.transparent, fg: cs.onSurfaceVariant, tip: 'Lyrics',
-                      onTap: () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t)))),
-                  XpIconBtn(Icons.bedtime_outlined, size: 42, bg: Colors.transparent, fg: cs.onSurfaceVariant, tip: 'Sleep timer',
-                      onTap: () => showXpToolsSheet(context, focusSleep: true)),
-                  XpIconBtn(Icons.queue_music_rounded, size: 42, bg: Colors.transparent, fg: cs.onSurfaceVariant, tip: 'Queue',
-                      onTap: () => showXpQueueSheet(context)),
-                ]),
-              ]),
-            ),
-          ]),
+          ),
         ),
-        const SizedBox(height: 8),
-      ]);
-    });
+        ListenableBuilder(
+          listenable: appState,
+          builder: (context, _) {
+            final liked = appState.isLiked(t.id);
+            return Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(22, w: FontWeight.w600, ls: -0.3)),
+                  const SizedBox(height: 2),
+                  GestureDetector(
+                    onTap: () => goToArtist(context, t),
+                    child: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: xpT(17, w: FontWeight.w500, c: fg.withOpacity(0.6))),
+                  ),
+                ]),
+              ),
+              XpPress(
+                amount: 0.8,
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  appState.toggleLike(t.id);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 420),
+                    switchInCurve: Curves.elasticOut,
+                    transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                    child: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                        key: ValueKey(liked), color: liked ? cs.primary : fg.withOpacity(0.7), size: 28),
+                  ),
+                ),
+              ),
+            ]);
+          },
+        ),
+        const SizedBox(height: 10),
+        _SpSeek(track: t),
+        const SizedBox(height: 16),
+        Row(children: [
+          circle(Icons.skip_previous_rounded, audioHandler.skipToPrevious),
+          const SizedBox(width: 14),
+          Expanded(
+            child: StreamBuilder<PlayerState>(
+              stream: audioHandler.player.playerStateStream,
+              initialData: audioHandler.player.playerState,
+              builder: (context, snap) {
+                final st = snap.data;
+                final playing = st?.playing == true;
+                final loading = st?.processingState == ProcessingState.loading || st?.processingState == ProcessingState.buffering;
+                final dark = cs.brightness == Brightness.dark;
+                final pillFg = dark ? Colors.black : Colors.white;
+                return XpPress(
+                  amount: 0.6,
+                  onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    height: 66,
+                    decoration: BoxDecoration(
+                      color: dark ? const Color(0xFFF2F1F3) : const Color(0xFF141215),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    alignment: Alignment.center,
+                    child: loading && playing
+                        ? SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3, color: pillFg))
+                        : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: pillFg, size: 34),
+                            const SizedBox(width: 6),
+                            Text(playing ? 'Pause' : 'Play', style: xpT(17, w: FontWeight.w700, c: pillFg)),
+                          ]),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 14),
+          circle(Icons.skip_next_rounded, audioHandler.skipToNext),
+        ]),
+        const SizedBox(height: 14),
+        StreamBuilder<PlaybackState>(
+          stream: audioHandler.playbackState,
+          builder: (context, snap) {
+            final shuffle = snap.data?.shuffleMode == AudioServiceShuffleMode.all;
+            final repeat = snap.data?.repeatMode ?? AudioServiceRepeatMode.none;
+            Widget b(IconData i, bool on, String tip, VoidCallback f) =>
+                XpIconBtn(i, size: 48, bg: Colors.transparent, fg: on ? cs.primary : fg.withOpacity(0.85), tip: tip, onTap: f);
+            return Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+              b(Icons.shuffle_rounded, shuffle, 'Shuffle',
+                  () => audioHandler.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all)),
+              b(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                  repeat != AudioServiceRepeatMode.none, 'Repeat', () {
+                audioHandler.setRepeatMode(switch (repeat) {
+                  AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+                  AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
+                  _ => AudioServiceRepeatMode.none,
+                });
+              }),
+              b(Icons.graphic_eq_rounded, false, 'Sound', () => showXpToolsSheet(context)),
+              b(Icons.ios_share_rounded, false, 'Share', () => shareTrack(t)),
+              b(Icons.more_horiz_rounded, false, 'More', () => _xpMoreSheet(context, t)),
+            ]);
+          },
+        ),
+        const SizedBox(height: 10),
+      ]),
+    );
   }
 }
 
-/// Thin seek bar that thickens while you drag.
+/// Seek bar from the Modern player: white line, end dot, round thumb.
 class _SpSeek extends StatefulWidget {
   final TrackItem track;
   const _SpSeek({required this.track});
@@ -5790,7 +5832,7 @@ class _SpSeekState extends State<_SpSeek> {
   String _f(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
   @override
   Widget build(BuildContext context) {
-    final cs = context.cs;
+    final fg = context.cs.onSurface;
     return StreamBuilder<Duration>(
       stream: audioHandler.player.positionStream,
       builder: (context, snap) {
@@ -5800,44 +5842,51 @@ class _SpSeekState extends State<_SpSeek> {
         final v = _drag ?? (pos.inMilliseconds / total).clamp(0.0, 1.0);
         final shown = _drag == null ? pos : Duration(milliseconds: (v * total).round());
         return Column(children: [
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: _drag == null ? 3 : 6,
-              activeTrackColor: cs.onSurface,
-              inactiveTrackColor: cs.surfaceContainerHighest,
-              thumbColor: cs.onSurface,
-              overlayColor: cs.onSurface.withOpacity(0.08),
-              thumbShape: RoundSliderThumbShape(enabledThumbRadius: _drag == null ? 6 : 8),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-              trackShape: const RoundedRectSliderTrackShape(),
-            ),
-            child: SizedBox(
-              height: 28,
-              child: Slider(
-                value: v,
-                onChangeStart: (x) => setState(() => _drag = x),
-                onChanged: (x) => setState(() => _drag = x),
-                onChangeEnd: (x) {
-                  audioHandler.seek(Duration(milliseconds: (x * total).round()));
-                  setState(() => _drag = null);
-                },
+          LayoutBuilder(builder: (context, k) {
+            final w = k.maxWidth;
+            final thumb = _drag != null ? 22.0 : 18.0;
+            final x = v * (w - thumb);
+            double at(Offset p) => (p.dx / w).clamp(0.0, 1.0);
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (d) => setState(() => _drag = at(d.localPosition)),
+              onHorizontalDragUpdate: (d) => setState(() => _drag = at(d.localPosition)),
+              onHorizontalDragEnd: (_) {
+                final to = _drag;
+                if (to != null) audioHandler.seek(Duration(milliseconds: (to * total).round()));
+                setState(() => _drag = null);
+              },
+              onTapUp: (d) => audioHandler.seek(Duration(milliseconds: (at(d.localPosition) * total).round())),
+              child: SizedBox(
+                height: 28,
+                child: Stack(alignment: Alignment.centerLeft, children: [
+                  Container(height: 4, decoration: BoxDecoration(color: fg.withOpacity(0.2), borderRadius: BorderRadius.circular(2))),
+                  Container(width: x + thumb / 2, height: 4, decoration: BoxDecoration(color: fg, borderRadius: BorderRadius.circular(2))),
+                  Positioned(right: 2, child: Container(width: 6, height: 6, decoration: BoxDecoration(color: fg, shape: BoxShape.circle))),
+                  Positioned(
+                    left: x,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      width: thumb,
+                      height: thumb,
+                      decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+                    ),
+                  ),
+                ]),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(children: [
-              Text(_f(shown), style: xpT(12, w: FontWeight.w500, c: cs.onSurfaceVariant)),
-              const Spacer(),
-              Text(_f(dur), style: xpT(12, w: FontWeight.w500, c: cs.onSurfaceVariant)),
-            ]),
-          ),
+            );
+          }),
+          const SizedBox(height: 4),
+          Row(children: [
+            Text(_f(shown), style: xpT(13.5, w: FontWeight.w500, c: fg.withOpacity(0.72))),
+            const Spacer(),
+            Text(_f(dur), style: xpT(13.5, w: FontWeight.w500, c: fg.withOpacity(0.72))),
+          ]),
         ]);
       },
     );
   }
 }
-
 
 /// Last home feed error text, shown under "Couldn't load your feed".
 String? xpLastFeedError;
@@ -6660,3 +6709,7 @@ const List<Color> kXpAccents = [
   Color(0xFF4DD77F), // green
   Color(0xFFFFC23D), // gold
 ];
+
+
+/// Only TIDAL is signed in: the main search goes to TIDAL.
+bool spTidalFirst() => Tidal.status.value.signedIn && !ytAccount.value.signedIn;
