@@ -87,6 +87,8 @@ void xpInit() {
   if (_xpInited) return;
   _xpInited = true;
   unawaited(Tidal.init());
+  // AI DJ and AI chat were removed; stop a session left running from before.
+  if (AiDjState.i.active) unawaited(stopAiDjSession());
   audioHandler.mediaItem.listen((m) => xpNowId.value = m?.id);
   xpNowId.addListener(xpRefreshColors);
   if (!appState.b('sp_v1')) {
@@ -2969,16 +2971,6 @@ class _XpToolsSheetState extends State<_XpToolsSheet> {
                     child: _pill(context, Icons.fast_forward_rounded, 'Skip silence', appState.b('skip_silence')),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: XpPress(
-                    onTap: () {
-                      Navigator.pop(context);
-                      startOrStepAiDj(openInPlayer: context);
-                    },
-                    child: _pill(context, Icons.graphic_eq_rounded, 'AI DJ', false, tertiary: true),
-                  ),
-                ),
               ]),
               const SizedBox(height: 10),
               // Equalizer
@@ -5139,10 +5131,6 @@ class _SpHomePageState extends State<SpHomePage> {
                       children: [
                         spChip(context, 'For you', yt, () => appState.setStr('home_mode', 'youtube')),
                         spChip(context, 'On this phone', !yt, () => appState.setStr('home_mode', 'local')),
-                        spChip(context, 'AI DJ', false, () => startOrStepAiDj(openInPlayer: context)),
-                        if (widget.aiChatBuilder != null)
-                          spChip(context, 'Ask AI', false,
-                              () => Navigator.of(context).push(xpRoute(Scaffold(body: widget.aiChatBuilder!(appState.palette))))),
                       ],
                     ),
                   ),
