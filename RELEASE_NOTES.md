@@ -1,3 +1,27 @@
+# AlexLMP Revived 2.4.0
+
+## A simpler look
+- New Tidal-style design everywhere: pure black, white text, thin lines, flat square covers, orange only where it matters (likes, repeat, progress)
+- Three tabs: Home, Explore and My Collection
+- Home: Recently played, your mixes and your feed, nothing extra
+- Explore: one search bar and simple genre tiles
+- My Collection: Liked songs, Playlists, Albums, Artists and Downloaded up top, then your recent stuff in a list or grid
+- New player: big cover, heart next to the title, thin seek bar, white play button, and sound, lyrics, sleep timer and queue along the bottom
+- Album, playlist and artist pages now have simple Play and Shuffle buttons
+- Plain mini player with a thin progress line
+
+## Settings, cleaned up
+- One short list: Playback, Sound, Sleep timer, Appearance, Downloads & storage, Import from Spotify, About
+- Each one opens its own page with just a few switches
+
+## Removed
+- The Play Music and Expressive layouts and all the extra home and player styles. Stream is the only look now
+
+## Fixes
+- Better handling when YouTube Music rejects a request ("Request contains an invalid argument"): the app now copies the website's exact setup and falls back to other known versions
+
+If you enjoy the app, consider supporting development. <3
+
 # AlexLMP Revived 2.3.2
 
 - Fixed Home saying "Couldn't load your feed" and your YouTube Music playlists and Liked Songs not showing
