@@ -1,0 +1,400 @@
+package com.alexlmp.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.Executors
+
+/**
+ * TIDAL account support (sign in with a code, your collection, search, playback).
+ *
+ * Uses TIDAL's device sign-in (the same flow TVs use) with the community client
+ * keys that open-source TIDAL tools share. If TIDAL blocks those keys, the user
+ * can paste other ones in Settings.
+ */
+object TidalBridge {
+    const val CHANNEL = "com.alexlmp.app/tidal"
+
+    private const val AUTH = "https://auth.tidal.com/v1/oauth2"
+    private const val API = "https://api.tidal.com/v1"
+    private const val SCOPE = "r_usr w_usr w_sub"
+
+    /** Community device-login keys (TIDAL TV clients), tried in order. */
+    private val KEYS = listOf(
+        "fX2JxdmntZWK0ixT" to "1Nn9AfDAjxrgJFJbKNWLeAyKGVGmINuXPPLHVXAvxAg=",
+        "zU4XHVVkc2tDPo4t" to "VJKhDFqJPqvsPVNBV6ukXTJmwlvbttP7wlMlrc72se4=",
+    )
+
+    private val workers = Executors.newFixedThreadPool(3)
+    private val main = Handler(Looper.getMainLooper())
+    private var ctx: Context? = null
+
+    fun init(context: Context) {
+        ctx = context.applicationContext
+    }
+
+    private fun prefs(): SharedPreferences? = ctx?.getSharedPreferences("tidal", Context.MODE_PRIVATE)
+
+    private fun keys(): List<Pair<String, String>> {
+        val p = prefs()
+        val id = p?.getString("custom_id", null)?.trim().orEmpty()
+        val secret = p?.getString("custom_secret", null)?.trim().orEmpty()
+        return if (id.isNotEmpty() && secret.isNotEmpty()) listOf(id to secret) + KEYS else KEYS
+    }
+
+    fun handle(call: MethodCall, result: MethodChannel.Result) {
+        workers.execute {
+            try {
+                val value: Any? = when (call.method) {
+                    "status" -> status()
+                    "startLogin" -> startLogin()
+                    "pollLogin" -> pollLogin(call.argument<String>("deviceCode") ?: "", call.argument<Int>("key") ?: 0)
+                    "signOut" -> {
+                        prefs()?.edit()?.remove("access")?.remove("refresh")?.remove("user")?.remove("expires")?.apply()
+                        true
+                    }
+                    "setKeys" -> {
+                        prefs()?.edit()
+                            ?.putString("custom_id", call.argument<String>("id") ?: "")
+                            ?.putString("custom_secret", call.argument<String>("secret") ?: "")
+                            ?.apply()
+                        true
+                    }
+                    "favorites" -> favorites()
+                    "playlists" -> playlists()
+                    "playlistTracks" -> playlistTracks(call.argument<String>("id") ?: "")
+                    "albums" -> albums()
+                    "albumTracks" -> albumTracks(call.argument<String>("id") ?: "")
+                    "artists" -> artists()
+                    "artistTracks" -> artistTracks(call.argument<String>("id") ?: "")
+                    "search" -> search(call.argument<String>("query") ?: "")
+                    "stream" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS")
+                    "like" -> like(call.argument<String>("id") ?: "", call.argument<Boolean>("like") ?: true)
+                    else -> {
+                        main.post { result.notImplemented() }
+                        return@execute
+                    }
+                }
+                main.post { result.success(value) }
+            } catch (e: Throwable) {
+                main.post { result.error("TIDAL", e.message ?: e.toString(), null) }
+            }
+        }
+    }
+
+    // ── Sign in ──
+
+    private fun form(url: String, params: Map<String, String>): Pair<Int, JSONObject> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 20_000
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            val body = params.entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val text = (if (code >= 400) conn.errorStream else conn.inputStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            return code to (try { JSONObject(text) } catch (_: Throwable) { JSONObject().put("raw", text) })
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun startLogin(): Map<String, Any?> {
+        var lastError = "TIDAL sign-in is unavailable"
+        for ((i, k) in keys().withIndex()) {
+            val (code, j) = form("$AUTH/device_authorization", mapOf("client_id" to k.first, "scope" to SCOPE))
+            if (code in 200..299 && j.has("deviceCode")) {
+                var link = j.optString("verificationUriComplete", j.optString("verificationUri", "link.tidal.com"))
+                if (!link.startsWith("http")) link = "https://$link"
+                return mapOf(
+                    "deviceCode" to j.optString("deviceCode"),
+                    "userCode" to j.optString("userCode"),
+                    "url" to link,
+                    "interval" to j.optInt("interval", 2),
+                    "expiresIn" to j.optInt("expiresIn", 300),
+                    "key" to i,
+                )
+            }
+            lastError = j.optString("error_description", j.optString("userMessage", "HTTP $code"))
+        }
+        throw IOException(lastError)
+    }
+
+    private fun pollLogin(deviceCode: String, keyIndex: Int): Map<String, Any?> {
+        val k = keys().getOrElse(keyIndex) { keys().first() }
+        val (code, j) = form(
+            "$AUTH/token",
+            mapOf(
+                "client_id" to k.first,
+                "client_secret" to k.second,
+                "device_code" to deviceCode,
+                "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
+                "scope" to SCOPE,
+            ),
+        )
+        if (code !in 200..299) {
+            val err = j.optString("error")
+            if (err == "authorization_pending" || err == "slow_down") return mapOf("pending" to true)
+            throw IOException(j.optString("error_description", err.ifEmpty { "HTTP $code" }))
+        }
+        save(j, k)
+        return status()
+    }
+
+    private fun save(j: JSONObject, k: Pair<String, String>) {
+        val e = prefs()?.edit() ?: return
+        e.putString("access", j.optString("access_token"))
+        if (j.has("refresh_token")) e.putString("refresh", j.optString("refresh_token"))
+        e.putLong("expires", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000L - 60_000L)
+        e.putString("key_id", k.first)
+        e.putString("key_secret", k.second)
+        j.optJSONObject("user")?.let { e.putString("user", it.toString()) }
+        e.apply()
+    }
+
+    private fun user(): JSONObject? = prefs()?.getString("user", null)?.let { JSONObject(it) }
+
+    private fun status(): Map<String, Any?> {
+        val p = prefs()
+        if (p?.getString("access", null) == null) return mapOf("signedIn" to false)
+        val u = user()
+        val name = u?.optString("username")?.takeIf { it.isNotEmpty() && it != "null" }
+            ?: u?.optString("email")?.takeIf { it.isNotEmpty() && it != "null" }
+            ?: "TIDAL"
+        return mapOf("signedIn" to true, "name" to name, "country" to country())
+    }
+
+    private fun country(): String = user()?.optString("countryCode")?.takeIf { it.length == 2 } ?: "US"
+    private fun uid(): Long = user()?.optLong("userId") ?: throw IOException("Sign in to TIDAL first")
+
+    @Synchronized
+    private fun token(force: Boolean = false): String {
+        val p = prefs() ?: throw IOException("Not ready")
+        val access = p.getString("access", null) ?: throw IOException("Sign in to TIDAL first")
+        if (!force && System.currentTimeMillis() < p.getLong("expires", 0)) return access
+        val refresh = p.getString("refresh", null) ?: return access
+        val k = (p.getString("key_id", null) ?: KEYS[0].first) to (p.getString("key_secret", null) ?: KEYS[0].second)
+        val (code, j) = form(
+            "$AUTH/token",
+            mapOf("client_id" to k.first, "client_secret" to k.second, "refresh_token" to refresh,
+                "grant_type" to "refresh_token", "scope" to SCOPE),
+        )
+        if (code !in 200..299) throw IOException("Your TIDAL sign-in expired. Sign in again in Settings.")
+        save(j, k)
+        return j.optString("access_token")
+    }
+
+    // ── API ──
+
+    private fun req(method: String, path: String, params: Map<String, String> = emptyMap(), body: String? = null): JSONObject {
+        fun once(tok: String): Pair<Int, String> {
+            val q = (params + ("countryCode" to country())).entries
+                .joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
+            val conn = URL("$API$path?$q").openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 25_000
+                conn.requestMethod = method
+                conn.setRequestProperty("Authorization", "Bearer $tok")
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    conn.outputStream.use { it.write(body.toByteArray()) }
+                }
+                val code = conn.responseCode
+                val text = (if (code >= 400) conn.errorStream else conn.inputStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+                return code to text
+            } finally {
+                conn.disconnect()
+            }
+        }
+        var (code, text) = once(token())
+        if (code == 401) {
+            val r = once(token(force = true))
+            code = r.first
+            text = r.second
+        }
+        if (code !in 200..299) {
+            val msg = try { JSONObject(text).optString("userMessage") } catch (_: Throwable) { "" }
+            throw IOException("TIDAL HTTP $code${if (msg.isNotEmpty()) ": $msg" else ""}")
+        }
+        return if (text.isBlank()) JSONObject() else JSONObject(text)
+    }
+
+    private fun img(uuid: String?, size: String = "640x640"): String? {
+        if (uuid.isNullOrEmpty() || uuid == "null") return null
+        return "https://resources.tidal.com/images/${uuid.replace('-', '/')}/$size.jpg"
+    }
+
+    private fun track(t: JSONObject): Map<String, Any?>? {
+        if (!t.optBoolean("streamReady", true)) return null
+        val id = t.opt("id")?.toString() ?: return null
+        val artists = t.optJSONArray("artists")
+        val names = (0 until (artists?.length() ?: 0)).mapNotNull { artists?.optJSONObject(it)?.optString("name") }
+        val album = t.optJSONObject("album")
+        var title = t.optString("title")
+        val version = t.optString("version")
+        if (version.isNotEmpty() && version != "null") title = "$title ($version)"
+        return mapOf(
+            "id" to id,
+            "title" to title,
+            "artist" to (if (names.isNotEmpty()) names.joinToString(", ") else t.optJSONObject("artist")?.optString("name") ?: ""),
+            "artistId" to (t.optJSONObject("artist")?.opt("id")?.toString() ?: artists?.optJSONObject(0)?.opt("id")?.toString()),
+            "album" to (album?.optString("title") ?: ""),
+            "albumId" to album?.opt("id")?.toString(),
+            "durationSeconds" to t.optInt("duration"),
+            "thumbnail" to img(album?.optString("cover")),
+            "quality" to t.optString("audioQuality"),
+        )
+    }
+
+    private fun tracks(arr: JSONArray?, wrapped: Boolean): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        for (i in 0 until (arr?.length() ?: 0)) {
+            val o = arr!!.optJSONObject(i) ?: continue
+            val t = if (wrapped) (o.optJSONObject("item") ?: continue) else o
+            if (wrapped && o.optString("type").let { it.isNotEmpty() && it != "track" }) continue
+            track(t)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /** Pages through a list endpoint. */
+    private fun all(path: String, wrapped: Boolean, extra: Map<String, String> = emptyMap(), max: Int = 2000): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        var offset = 0
+        while (out.size < max) {
+            val r = req("GET", path, extra + mapOf("limit" to "100", "offset" to "$offset"))
+            val items = r.optJSONArray("items")
+            val got = tracks(items, wrapped)
+            out.addAll(got)
+            val n = items?.length() ?: 0
+            offset += n
+            if (n < 100 || offset >= r.optInt("totalNumberOfItems", 0)) break
+        }
+        return out
+    }
+
+    private fun favorites() = all("/users/${uid()}/favorites/tracks", true, mapOf("order" to "DATE", "orderDirection" to "DESC"))
+
+    private fun playlists(): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        var offset = 0
+        while (true) {
+            val r = req("GET", "/users/${uid()}/playlistsAndFavoritePlaylists",
+                mapOf("limit" to "50", "offset" to "$offset", "order" to "DATE", "orderDirection" to "DESC"))
+            val items = r.optJSONArray("items") ?: break
+            for (i in 0 until items.length()) {
+                val p = items.optJSONObject(i)?.optJSONObject("playlist") ?: continue
+                out.add(mapOf(
+                    "id" to p.optString("uuid"),
+                    "title" to p.optString("title"),
+                    "count" to p.optInt("numberOfTracks"),
+                    "image" to (img(p.optString("squareImage")) ?: img(p.optString("image"), "640x428")),
+                    "creator" to (p.optJSONObject("creator")?.optString("name")?.takeIf { it != "null" } ?: ""),
+                ))
+            }
+            offset += items.length()
+            if (items.length() < 50 || offset >= r.optInt("totalNumberOfItems", 0)) break
+        }
+        return out
+    }
+
+    private fun playlistTracks(id: String) = all("/playlists/$id/items", true)
+
+    private fun albums(): List<Map<String, Any?>> {
+        val r = req("GET", "/users/${uid()}/favorites/albums", mapOf("limit" to "200", "order" to "DATE", "orderDirection" to "DESC"))
+        val items = r.optJSONArray("items") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { i ->
+            val a = items.optJSONObject(i)?.optJSONObject("item") ?: return@mapNotNull null
+            albumMap(a)
+        }
+    }
+
+    private fun albumMap(a: JSONObject) = mapOf(
+        "id" to a.opt("id")?.toString(),
+        "title" to a.optString("title"),
+        "artist" to (a.optJSONObject("artist")?.optString("name") ?: ""),
+        "image" to img(a.optString("cover")),
+        "count" to a.optInt("numberOfTracks"),
+    )
+
+    private fun albumTracks(id: String) = all("/albums/$id/tracks", false)
+
+    private fun artists(): List<Map<String, Any?>> {
+        val r = req("GET", "/users/${uid()}/favorites/artists", mapOf("limit" to "200", "order" to "DATE", "orderDirection" to "DESC"))
+        val items = r.optJSONArray("items") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { i ->
+            val a = items.optJSONObject(i)?.optJSONObject("item") ?: return@mapNotNull null
+            mapOf("id" to a.opt("id")?.toString(), "name" to a.optString("name"), "image" to img(a.optString("picture"), "750x750"))
+        }
+    }
+
+    private fun artistTracks(id: String): List<Map<String, Any?>> {
+        val r = req("GET", "/artists/$id/toptracks", mapOf("limit" to "50"))
+        return tracks(r.optJSONArray("items"), false)
+    }
+
+    private fun search(q: String): Map<String, Any?> {
+        val r = req("GET", "/search", mapOf("query" to q, "types" to "TRACKS,ALBUMS,ARTISTS,PLAYLISTS", "limit" to "25"))
+        val albums = r.optJSONObject("albums")?.optJSONArray("items")
+        val artists = r.optJSONObject("artists")?.optJSONArray("items")
+        val pls = r.optJSONObject("playlists")?.optJSONArray("items")
+        return mapOf(
+            "tracks" to tracks(r.optJSONObject("tracks")?.optJSONArray("items"), false),
+            "albums" to (0 until (albums?.length() ?: 0)).mapNotNull { albums!!.optJSONObject(it)?.let { a -> albumMap(a) } },
+            "artists" to (0 until (artists?.length() ?: 0)).mapNotNull { i ->
+                artists!!.optJSONObject(i)?.let { a ->
+                    mapOf("id" to a.opt("id")?.toString(), "name" to a.optString("name"), "image" to img(a.optString("picture"), "750x750"))
+                }
+            },
+            "playlists" to (0 until (pls?.length() ?: 0)).mapNotNull { i ->
+                pls!!.optJSONObject(i)?.let { p ->
+                    mapOf("id" to p.optString("uuid"), "title" to p.optString("title"), "count" to p.optInt("numberOfTracks"),
+                        "image" to (img(p.optString("squareImage")) ?: img(p.optString("image"), "640x428")), "creator" to "")
+                }
+            },
+        )
+    }
+
+    /** A direct, playable URL for the song (FLAC for Lossless, AAC for High). */
+    private fun stream(id: String, quality: String): String {
+        val tries = if (quality == "HIGH") listOf("HIGH", "LOW") else listOf(quality, "LOSSLESS", "HIGH", "LOW")
+        var last = "No stream"
+        for (q in tries.distinct()) {
+            val r = try {
+                req("GET", "/tracks/$id/playbackinfopostpaywall",
+                    mapOf("audioquality" to q, "playbackmode" to "STREAM", "assetpresentation" to "FULL"))
+            } catch (e: IOException) {
+                last = e.message ?: last
+                continue
+            }
+            if (r.optString("assetPresentation") == "PREVIEW") last = "TIDAL only gave a preview (is your subscription active?)"
+            if (r.optString("manifestMimeType") != "application/vnd.tidal.bts") continue
+            val manifest = JSONObject(String(Base64.decode(r.optString("manifest"), Base64.DEFAULT)))
+            if (manifest.optString("encryptionType", "NONE") != "NONE") continue
+            val url = manifest.optJSONArray("urls")?.optString(0)
+            if (!url.isNullOrEmpty()) return url
+        }
+        throw IOException(last)
+    }
+
+    private fun like(id: String, on: Boolean): Boolean {
+        if (on) req("POST", "/users/${uid()}/favorites/tracks", body = "trackIds=$id&onArtifactNotFound=FAIL")
+        else req("DELETE", "/users/${uid()}/favorites/tracks/$id")
+        return true
+    }
+}

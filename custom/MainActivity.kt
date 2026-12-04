@@ -451,6 +451,9 @@ class MainActivity : AudioServiceActivity() {
         YtMusicBridge.attachActivity(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, YtMusicBridge.CHANNEL)
             .setMethodCallHandler { call, result -> YtMusicBridge.handle(call, result) }
+        TidalBridge.init(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TidalBridge.CHANNEL)
+            .setMethodCallHandler { call, result -> TidalBridge.handle(call, result) }
     }
 
     // ── Reverb on the player's audio session ───────────────────────────

@@ -4,6 +4,7 @@
 // squishy springy buttons, wavy progress, and a bunch of player styles.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -84,6 +85,7 @@ final Listenable xpNowPlaying = Listenable.merge([audioHandler.currentIndex, xpN
 void xpInit() {
   if (_xpInited) return;
   _xpInited = true;
+  unawaited(Tidal.init());
   audioHandler.mediaItem.listen((m) => xpNowId.value = m?.id);
   xpNowId.addListener(xpRefreshColors);
   if (!appState.b('sp_v1')) {
@@ -4215,6 +4217,16 @@ class XpSettingsPage extends StatelessWidget {
                     ]),
                   ),
                 ),
+                ValueListenableBuilder<TidalStatus>(
+                  valueListenable: Tidal.status,
+                  builder: (context, st, _) => Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: xpSettingsGroup(context, '', [
+                      xpSettingsRow(context, Icons.waves_rounded, 'TIDAL',
+                          st.signedIn ? 'Connected as ${st.name ?? 'TIDAL'}' : 'Connect your TIDAL account', () => showTidalSheet(context)),
+                    ]),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 xpSettingsGroup(context, '', [
                   xpSettingsRow(context, Icons.play_circle_outline_rounded, 'Playback', 'Crossfade, autoplay, skip silence',
@@ -4912,6 +4924,19 @@ class _SpHomePageState extends State<SpHomePage> {
                   const SizedBox(height: 4),
                   if (yt) Padding(padding: const EdgeInsets.only(top: 14), child: spAccountBanner(context)),
                   ..._recent(context),
+                  ValueListenableBuilder<TidalStatus>(
+                    valueListenable: Tidal.status,
+                    builder: (context, st, _) {
+                      final fav = Tidal.cachedFavorites ?? const <TrackItem>[];
+                      if (!st.signedIn || fav.isEmpty) return const SizedBox.shrink();
+                      final list = fav.take(20).toList();
+                      return spShelf(context, 'From your TIDAL', [
+                        for (var i = 0; i < list.length; i++)
+                          SpCard(art: xpTrackArt(list[i]), title: list[i].title, sub: list[i].artist, onTap: () => xpPlay(list, i),
+                              onLongPress: () => showXpTrackMenu(context, list[i])),
+                      ], onViewAll: () => tidalOpenTracks(context, 'TIDAL favorites', 'TIDAL', null, Tidal.favorites));
+                    },
+                  ),
                   if (yt) ..._yt(context, shelves, snap.connectionState == ConnectionState.waiting) else ..._local(context),
                 ],
               ),
@@ -4991,7 +5016,7 @@ class _SpHomePageState extends State<SpHomePage> {
   }
 
   List<Widget> _local(BuildContext context) {
-    final local = audioHandler.tracks.where((t) => !t.isYouTube).toList();
+    final local = audioHandler.tracks.where((t) => t.isLocal).toList();
     if (local.isEmpty) {
       return [
         _XpEmpty(icon: Icons.folder_open_rounded, title: 'No music on this phone yet', sub: 'Add a folder in Settings, or switch to For you above.'),
@@ -5068,6 +5093,18 @@ class SpSearchPage extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: ValueListenableBuilder<TidalStatus>(
+          valueListenable: Tidal.status,
+          builder: (context, st, _) => !st.signedIn
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                  child: spPill(context, Icons.waves_rounded, 'Search TIDAL', false,
+                      () => Navigator.of(context).push(xpRoute(const TidalSearchPage()))),
+                ),
         ),
       ),
       SliverToBoxAdapter(
@@ -5191,7 +5228,7 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
           () => Navigator.of(context).push(xpRoute(XpArtistPage(url: a.url, name: a.name, thumbnail: a.thumbnail))),
           round: true, kind: 'artist'));
     }
-    final local = audioHandler.tracks.where((t) => !t.isYouTube).toList();
+    final local = audioHandler.tracks.where((t) => t.isLocal).toList();
     final byAlbum = <String, List<TrackItem>>{};
     final byArtist = <String, List<TrackItem>>{};
     for (final t in local) {
@@ -5275,6 +5312,26 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
                     () => Navigator.of(context).push(xpRoute(const SpLibraryPage(kind: 'artist')))),
                 _category(context, Icons.download_rounded, 'Downloaded', '${OfflineStore.count}',
                     () => Navigator.of(context).push(xpRoute(const XpCollectionPage.downloads()))),
+                ValueListenableBuilder<TidalStatus>(
+                  valueListenable: Tidal.status,
+                  builder: (context, st, _) {
+                    if (!st.signedIn) return const SizedBox.shrink();
+                    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 24, 18, 4),
+                        child: Text('TIDAL', style: xpT(19, w: FontWeight.w700)),
+                      ),
+                      _category(context, Icons.favorite_border_rounded, 'Favorite tracks', '${Tidal.cachedFavorites?.length ?? ''}',
+                          () => tidalOpenTracks(context, 'TIDAL favorites', 'TIDAL', null, Tidal.favorites)),
+                      _category(context, Icons.queue_music_rounded, 'Playlists', '',
+                          () => Navigator.of(context).push(xpRoute(const TidalGridPage(kind: 'playlists')))),
+                      _category(context, Icons.album_outlined, 'Albums', '',
+                          () => Navigator.of(context).push(xpRoute(const TidalGridPage(kind: 'albums')))),
+                      _category(context, Icons.person_outline_rounded, 'Artists', '',
+                          () => Navigator.of(context).push(xpRoute(const TidalGridPage(kind: 'artists')))),
+                    ]);
+                  },
+                ),
               ]),
             ),
           SliverToBoxAdapter(
@@ -5636,4 +5693,505 @@ Widget spPill(BuildContext context, IconData icon, String label, bool filled, Vo
       ]),
     ),
   );
+}
+
+
+// ═══════════════════════════════ TIDAL ═══════════════════════════════
+// Sign in with a code at link.tidal.com, then your TIDAL favorites, playlists,
+// albums and artists show up in My Collection and play here (FLAC or AAC).
+
+class TidalStatus {
+  final bool signedIn;
+  final String? name;
+  const TidalStatus(this.signedIn, this.name);
+}
+
+class Tidal {
+  static const _ch = MethodChannel('com.alexlmp.app/tidal');
+  static final ValueNotifier<TidalStatus> status = ValueNotifier(const TidalStatus(false, null));
+  static final Map<String, Map<String, dynamic>> _known = {};
+  static List<TrackItem>? cachedFavorites;
+  static bool _inited = false;
+
+  static Future<void> init() async {
+    if (_inited) return;
+    _inited = true;
+    try {
+      final raw = appState.str('tidal_tracks', '');
+      if (raw.isNotEmpty) {
+        final m = jsonDecode(raw) as Map<String, dynamic>;
+        m.forEach((k, v) => _known[k] = Map<String, dynamic>.from(v as Map));
+        var i = 0;
+        audioHandler.restoreTracks([for (final v in _known.values) fromMap(v, i++)]);
+      }
+    } catch (_) {}
+    await refresh();
+  }
+
+  static Future<void> refresh() async {
+    try {
+      final m = Map<String, dynamic>.from(await _ch.invokeMethod('status') as Map);
+      status.value = TidalStatus(m['signedIn'] == true, m['name'] as String?);
+      if (status.value.signedIn) unawaited(favorites().then((_) {}, onError: (_) {}));
+    } catch (_) {}
+  }
+
+  static String idOf(TrackItem t) => t.source.substring('tidal:'.length);
+
+  static TrackItem fromMap(Map<String, dynamic> m, int i) => TrackItem(
+        id: 'td_${m['id']}',
+        title: cleanText(m['title'], 'Unknown Track'),
+        artist: cleanText(m['artist'], 'Unknown Artist'),
+        album: cleanText(m['album'], 'TIDAL'),
+        durationSeconds: (m['durationSeconds'] as num?)?.toInt() ?? 0,
+        artColors: kArtPalettes[i % kArtPalettes.length].colors,
+        source: 'tidal:${m['id']}',
+        artworkUrl: m['thumbnail'] as String?,
+      );
+
+  static Map<String, dynamic> _toMap(TrackItem t) => {
+        'id': idOf(t),
+        'title': t.title,
+        'artist': t.artist,
+        'album': t.album,
+        'durationSeconds': t.durationSeconds,
+        'thumbnail': t.artworkUrl,
+      };
+
+  /// Keeps a TIDAL song's details so it still shows (in recents, likes and
+  /// playlists) after the app restarts.
+  static void remember(TrackItem t) {
+    if (!t.isTidal) return;
+    _known[t.id] = _toMap(t);
+    if (_known.length > 3000) _known.remove(_known.keys.first);
+    appState.setStr('tidal_tracks', jsonEncode(_known));
+    audioHandler.ensureInLibrary(t);
+  }
+
+  static List<TrackItem> _tracks(Object? raw) {
+    final list = (raw as List?) ?? const [];
+    var i = 0;
+    return [for (final e in list) fromMap(Map<String, dynamic>.from(e as Map), i++)];
+  }
+
+  static List<Map<String, dynamic>> _maps(Object? raw) =>
+      [for (final e in (raw as List?) ?? const []) Map<String, dynamic>.from(e as Map)];
+
+  static Future<Map<String, dynamic>> startLogin() async =>
+      Map<String, dynamic>.from(await _ch.invokeMethod('startLogin') as Map);
+
+  static Future<bool> pollLogin(String deviceCode, int key) async {
+    final m = Map<String, dynamic>.from(await _ch.invokeMethod('pollLogin', {'deviceCode': deviceCode, 'key': key}) as Map);
+    if (m['pending'] == true) return false;
+    await refresh();
+    return true;
+  }
+
+  static Future<void> signOut() async {
+    await _ch.invokeMethod('signOut');
+    cachedFavorites = null;
+    status.value = const TidalStatus(false, null);
+  }
+
+  static Future<void> setKeys(String id, String secret) => _ch.invokeMethod('setKeys', {'id': id, 'secret': secret});
+
+  static Future<List<TrackItem>> favorites() async {
+    final l = _tracks(await _ch.invokeMethod('favorites'));
+    cachedFavorites = l;
+    status.value = TidalStatus(status.value.signedIn, status.value.name);
+    return l;
+  }
+
+  static Future<List<Map<String, dynamic>>> playlists() async => _maps(await _ch.invokeMethod('playlists'));
+  static Future<List<Map<String, dynamic>>> albums() async => _maps(await _ch.invokeMethod('albums'));
+  static Future<List<Map<String, dynamic>>> artists() async => _maps(await _ch.invokeMethod('artists'));
+  static Future<List<TrackItem>> playlistTracks(String id) async => _tracks(await _ch.invokeMethod('playlistTracks', {'id': id}));
+  static Future<List<TrackItem>> albumTracks(String id) async => _tracks(await _ch.invokeMethod('albumTracks', {'id': id}));
+  static Future<List<TrackItem>> artistTracks(String id) async => _tracks(await _ch.invokeMethod('artistTracks', {'id': id}));
+
+  static Future<Map<String, dynamic>> search(String q) async =>
+      Map<String, dynamic>.from(await _ch.invokeMethod('search', {'query': q}) as Map);
+
+  static Future<String> streamUrl(TrackItem t) async {
+    final url = await _ch.invokeMethod<String>('stream', {'id': idOf(t), 'quality': appState.str('tidal_quality', 'LOSSLESS')});
+    if (url == null || url.isEmpty) throw Exception('No TIDAL stream');
+    return url;
+  }
+
+  static void syncLike(String id, bool on) {
+    final t = audioHandler.trackById(id);
+    if (t != null) remember(t);
+    if (!status.value.signedIn) return;
+    _ch.invokeMethod('like', {'id': id.substring(3), 'like': on}).catchError((_) => null);
+  }
+}
+
+/// Opens a list of TIDAL songs as a normal playlist page.
+Future<void> tidalOpenTracks(BuildContext context, String title, String? sub, String? image,
+    Future<List<TrackItem>> Function() load) async {
+  xpSnack(context, 'Loading $title…');
+  try {
+    final tracks = await load();
+    for (final t in tracks.take(500)) {
+      Tidal._known[t.id] = Tidal._toMap(t);
+    }
+    if (!context.mounted) return;
+    Navigator.of(context).push(xpRoute(XpCollectionPage.custom(title: title, subtitle: sub ?? 'TIDAL', tracks: tracks, thumbnail: image)));
+  } catch (e) {
+    if (context.mounted) xpSnack(context, xpErrorText(e));
+  }
+}
+
+/// TIDAL sign-in and options.
+void showTidalSheet(BuildContext context) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.cs.surfaceContainer,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+    builder: (_) => XpThemed(child: const _TidalSheet()),
+  );
+}
+
+class _TidalSheet extends StatefulWidget {
+  const _TidalSheet();
+  @override
+  State<_TidalSheet> createState() => _TidalSheetState();
+}
+
+class _TidalSheetState extends State<_TidalSheet> {
+  Map<String, dynamic>? _login;
+  String? _error;
+  bool _busy = false;
+  Timer? _poll;
+  final _id = TextEditingController();
+  final _secret = TextEditingController();
+  bool _keys = false;
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _id.dispose();
+    _secret.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final l = await Tidal.startLogin();
+      if (!mounted) return;
+      setState(() => _login = l);
+      openExternalUrl(l['url'] as String);
+      final every = Duration(seconds: max(2, (l['interval'] as num?)?.toInt() ?? 2));
+      final until = DateTime.now().add(Duration(seconds: (l['expiresIn'] as num?)?.toInt() ?? 300));
+      _poll = Timer.periodic(every, (t) async {
+        if (DateTime.now().isAfter(until)) {
+          t.cancel();
+          if (mounted) setState(() {
+            _login = null;
+            _error = 'The code expired. Try again.';
+          });
+          return;
+        }
+        try {
+          if (await Tidal.pollLogin(l['deviceCode'] as String, (l['key'] as num?)?.toInt() ?? 0)) {
+            t.cancel();
+            if (mounted) setState(() => _login = null);
+          }
+        } catch (e) {
+          t.cancel();
+          if (mounted) setState(() {
+            _login = null;
+            _error = xpErrorText(e);
+          });
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = xpErrorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    return ValueListenableBuilder<TidalStatus>(
+      valueListenable: Tidal.status,
+      builder: (context, st, _) => Padding(
+        padding: EdgeInsets.fromLTRB(22, 18, 22, 22 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Center(
+            child: Container(width: 36, height: 4, decoration: BoxDecoration(color: cs.outline, borderRadius: BorderRadius.circular(2))),
+          ),
+          const SizedBox(height: 18),
+          Text('TIDAL', style: xpT(24, w: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(
+            st.signedIn
+                ? 'Signed in as ${st.name ?? 'TIDAL'}. Your TIDAL music is in My Collection.'
+                : 'Connect your TIDAL account to play your TIDAL favorites, playlists and albums here, next to YouTube Music.',
+            style: xpT(14, w: FontWeight.w500, c: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 18),
+          if (st.signedIn) ...[
+            Text('STREAM QUALITY', style: xpT(12, ls: 1.1, w: FontWeight.w700, c: cs.onSurfaceVariant)),
+            const SizedBox(height: 8),
+            Row(children: [
+              spChip(context, 'Lossless (FLAC)', appState.str('tidal_quality', 'LOSSLESS') == 'LOSSLESS',
+                  () => setState(() => appState.setStr('tidal_quality', 'LOSSLESS'))),
+              spChip(context, 'High (AAC, less data)', appState.str('tidal_quality', 'LOSSLESS') == 'HIGH',
+                  () => setState(() => appState.setStr('tidal_quality', 'HIGH'))),
+            ].map((w) => SizedBox(height: 36, child: w)).toList()),
+            const SizedBox(height: 20),
+            spPill(context, Icons.logout_rounded, 'Sign out of TIDAL', false, () => Tidal.signOut()),
+          ] else if (_login != null) ...[
+            Center(
+              child: Column(children: [
+                Text('Approve this code on TIDAL', style: xpT(14, w: FontWeight.w600, c: cs.onSurfaceVariant)),
+                const SizedBox(height: 10),
+                SelectableText(_login!['userCode'] as String? ?? '', style: xpT(40, w: FontWeight.w800, ls: 4)),
+                const SizedBox(height: 6),
+                Text('Waiting for you to approve…', style: xpT(13, w: FontWeight.w500, c: cs.onSurfaceVariant)),
+              ]),
+            ),
+            const SizedBox(height: 18),
+            spPill(context, Icons.open_in_new_rounded, 'Open TIDAL again', true, () => openExternalUrl(_login!['url'] as String)),
+          ] else ...[
+            spPill(context, Icons.login_rounded, _busy ? 'Starting…' : 'Connect TIDAL', true, _busy ? () {} : _start),
+            const SizedBox(height: 8),
+            Text('You will get a code to approve on TIDAL\'s website. Uses community TIDAL keys, so TIDAL may block it at some point.',
+                style: xpT(12.5, w: FontWeight.w500, c: cs.onSurfaceVariant)),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: xpT(13, w: FontWeight.w600, c: cs.error)),
+          ],
+          const SizedBox(height: 14),
+          GestureDetector(
+            onTap: () => setState(() => _keys = !_keys),
+            child: Text(_keys ? 'Hide advanced' : 'Advanced: use your own TIDAL keys',
+                style: xpT(13, w: FontWeight.w600, c: cs.onSurfaceVariant)),
+          ),
+          if (_keys) ...[
+            const SizedBox(height: 8),
+            TextField(controller: _id, decoration: const InputDecoration(labelText: 'Client ID')),
+            TextField(controller: _secret, decoration: const InputDecoration(labelText: 'Client secret')),
+            const SizedBox(height: 10),
+            spPill(context, Icons.save_outlined, 'Save keys', false, () async {
+              await Tidal.setKeys(_id.text.trim(), _secret.text.trim());
+              if (context.mounted) xpSnack(context, 'Saved. Sign in again to use them.');
+            }),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// A grid of TIDAL playlists, albums or artists.
+class TidalGridPage extends StatelessWidget {
+  final String kind; // playlists | albums | artists
+  const TidalGridPage({super.key, required this.kind});
+  @override
+  Widget build(BuildContext context) {
+    final title = const {'playlists': 'TIDAL playlists', 'albums': 'TIDAL albums', 'artists': 'TIDAL artists'}[kind]!;
+    return XpThemed(
+      child: Builder(builder: (context) {
+        final cs = context.cs;
+        return Scaffold(
+          backgroundColor: cs.surface,
+          body: FutureBuilder<List<Map<String, dynamic>>>(
+            future: kind == 'albums' ? Tidal.albums() : (kind == 'artists' ? Tidal.artists() : Tidal.playlists()),
+            builder: (context, snap) {
+              final items = snap.data ?? const [];
+              return CustomScrollView(slivers: [
+                SliverToBoxAdapter(child: spHeader(context, title, const [], onBack: () => Navigator.maybePop(context))),
+                if (snap.connectionState == ConnectionState.waiting)
+                  const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: XpLoading())))
+                else if (snap.hasError)
+                  SliverToBoxAdapter(child: _XpEmpty(icon: Icons.error_outline_rounded, title: "Couldn't load", sub: xpErrorText(snap.error)))
+                else if (items.isEmpty)
+                  SliverToBoxAdapter(child: _XpEmpty(icon: Icons.library_music_outlined, title: 'Nothing here yet', sub: 'Save some on TIDAL and they show up here.'))
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(18, 6, 18, 40 + MediaQuery.of(context).padding.bottom),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2, mainAxisSpacing: 16, crossAxisSpacing: 14, childAspectRatio: 0.78),
+                      itemCount: items.length,
+                      itemBuilder: (context, i) {
+                        final m = items[i];
+                        final name = (m['title'] ?? m['name'] ?? '').toString();
+                        final sub = kind == 'artists'
+                            ? 'Artist'
+                            : (kind == 'albums' ? (m['artist'] ?? '').toString() : '${m['count'] ?? 0} tracks');
+                        return LayoutBuilder(
+                          builder: (context, c) => SpCard(
+                            art: xpUrlArt(m['image'] as String?, icon: kind == 'artists' ? Icons.person_rounded : Icons.album_rounded),
+                            title: name,
+                            sub: sub,
+                            round: kind == 'artists',
+                            size: c.maxWidth,
+                            onTap: () => tidalOpenTracks(
+                              context,
+                              name,
+                              kind == 'artists' ? 'Top tracks on TIDAL' : (kind == 'albums' ? sub : 'TIDAL playlist'),
+                              m['image'] as String?,
+                              () => kind == 'albums'
+                                  ? Tidal.albumTracks(m['id'].toString())
+                                  : (kind == 'artists' ? Tidal.artistTracks(m['id'].toString()) : Tidal.playlistTracks(m['id'].toString())),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ]);
+            },
+          ),
+        );
+      }),
+    );
+  }
+}
+
+/// Search the TIDAL catalog.
+class TidalSearchPage extends StatefulWidget {
+  const TidalSearchPage({super.key});
+  @override
+  State<TidalSearchPage> createState() => _TidalSearchPageState();
+}
+
+class _TidalSearchPageState extends State<TidalSearchPage> {
+  final _q = TextEditingController();
+  Future<Map<String, dynamic>>? _f;
+  Timer? _deb;
+
+  @override
+  void dispose() {
+    _q.dispose();
+    _deb?.cancel();
+    super.dispose();
+  }
+
+  void _run(String v) {
+    _deb?.cancel();
+    _deb = Timer(const Duration(milliseconds: 400), () {
+      if (v.trim().isEmpty) return;
+      setState(() => _f = Tidal.search(v.trim()));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return XpThemed(
+      child: Builder(builder: (context) {
+        final cs = context.cs;
+        final top = MediaQuery.of(context).padding.top;
+        return Scaffold(
+          backgroundColor: cs.surface,
+          body: Column(children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(4, top + 8, 14, 8),
+              child: Row(children: [
+                IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.maybePop(context)),
+                Expanded(
+                  child: Container(
+                    height: 46,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(6)),
+                    child: Row(children: [
+                      Icon(Icons.search_rounded, color: cs.onSurfaceVariant, size: 21),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _q,
+                          autofocus: true,
+                          onChanged: _run,
+                          onSubmitted: _run,
+                          style: xpT(15, w: FontWeight.w500),
+                          decoration: InputDecoration(
+                            hintText: 'Search TIDAL',
+                            hintStyle: xpT(15, w: FontWeight.w500, c: cs.onSurfaceVariant),
+                            border: InputBorder.none,
+                            isCollapsed: true,
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+            Expanded(
+              child: _f == null
+                  ? const SizedBox()
+                  : FutureBuilder<Map<String, dynamic>>(
+                      future: _f,
+                      builder: (context, snap) {
+                        if (snap.connectionState == ConnectionState.waiting) return const Center(child: XpLoading());
+                        if (snap.hasError) {
+                          return _XpEmpty(icon: Icons.error_outline_rounded, title: "Couldn't search", sub: xpErrorText(snap.error));
+                        }
+                        final m = snap.data ?? const {};
+                        final tracks = Tidal._tracks(m['tracks']);
+                        final albums = Tidal._maps(m['albums']);
+                        final artists = Tidal._maps(m['artists']);
+                        final pls = Tidal._maps(m['playlists']);
+                        return ListView(padding: EdgeInsets.only(bottom: 40 + MediaQuery.of(context).padding.bottom), children: [
+                          if (tracks.isNotEmpty) ...[
+                            xpSection(context, 'Tracks'),
+                            for (var i = 0; i < min(10, tracks.length); i++)
+                              XpSongRow(track: tracks[i], onTap: () => xpPlay(tracks, i)),
+                          ],
+                          if (artists.isNotEmpty)
+                            spShelf(context, 'Artists', [
+                              for (final a in artists)
+                                SpCard(
+                                  art: xpUrlArt(a['image'] as String?, icon: Icons.person_rounded),
+                                  title: (a['name'] ?? '').toString(),
+                                  sub: 'Artist',
+                                  round: true,
+                                  onTap: () => tidalOpenTracks(context, (a['name'] ?? '').toString(), 'Top tracks on TIDAL',
+                                      a['image'] as String?, () => Tidal.artistTracks(a['id'].toString())),
+                                ),
+                            ]),
+                          if (albums.isNotEmpty)
+                            spShelf(context, 'Albums', [
+                              for (final a in albums)
+                                SpCard(
+                                  art: xpUrlArt(a['image'] as String?),
+                                  title: (a['title'] ?? '').toString(),
+                                  sub: (a['artist'] ?? '').toString(),
+                                  onTap: () => tidalOpenTracks(context, (a['title'] ?? '').toString(), (a['artist'] ?? '').toString(),
+                                      a['image'] as String?, () => Tidal.albumTracks(a['id'].toString())),
+                                ),
+                            ]),
+                          if (pls.isNotEmpty)
+                            spShelf(context, 'Playlists', [
+                              for (final p in pls)
+                                SpCard(
+                                  art: xpUrlArt(p['image'] as String?),
+                                  title: (p['title'] ?? '').toString(),
+                                  sub: '${p['count'] ?? 0} tracks',
+                                  onTap: () => tidalOpenTracks(context, (p['title'] ?? '').toString(), 'TIDAL playlist',
+                                      p['image'] as String?, () => Tidal.playlistTracks(p['id'].toString())),
+                                ),
+                            ]),
+                          if (tracks.isEmpty && albums.isEmpty && artists.isEmpty && pls.isEmpty)
+                            _XpEmpty(icon: Icons.search_off_rounded, title: 'No results', sub: 'Try another search.'),
+                        ]);
+                      },
+                    ),
+            ),
+          ]),
+        );
+      }),
+    );
+  }
 }
