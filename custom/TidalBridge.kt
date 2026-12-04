@@ -80,6 +80,14 @@ object TidalBridge {
                     "search" -> search(call.argument<String>("query") ?: "")
                     "stream" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS")
                     "like" -> like(call.argument<String>("id") ?: "", call.argument<Boolean>("like") ?: true)
+                    "favoriteIds" -> favoriteIds()
+                    "favorite" -> favorite(call.argument<String>("type") ?: "", call.argument<String>("id") ?: "", call.argument<Boolean>("on") ?: true)
+                    "editPlaylist" -> editPlaylist(
+                        call.argument<String>("id") ?: "",
+                        call.argument<String>("title"),
+                        call.argument<List<String>>("order"),
+                        call.argument<List<String>>("add") ?: emptyList(),
+                    )
                     else -> {
                         main.post { result.notImplemented() }
                         return@execute
@@ -199,7 +207,15 @@ object TidalBridge {
 
     // ── API ──
 
-    private fun req(method: String, path: String, params: Map<String, String> = emptyMap(), body: String? = null): JSONObject {
+    private var lastEtag: String? = null
+
+    private fun req(
+        method: String,
+        path: String,
+        params: Map<String, String> = emptyMap(),
+        body: String? = null,
+        ifNoneMatch: String? = null,
+    ): JSONObject {
         fun once(tok: String): Pair<Int, String> {
             val q = (params + ("countryCode" to country())).entries
                 .joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
@@ -209,12 +225,14 @@ object TidalBridge {
                 conn.readTimeout = 25_000
                 conn.requestMethod = method
                 conn.setRequestProperty("Authorization", "Bearer $tok")
+                if (ifNoneMatch != null) conn.setRequestProperty("If-None-Match", ifNoneMatch)
                 if (body != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
                     conn.outputStream.use { it.write(body.toByteArray()) }
                 }
                 val code = conn.responseCode
+                lastEtag = conn.getHeaderField("ETag")
                 val text = (if (code >= 400) conn.errorStream else conn.inputStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
                 return code to text
             } finally {
@@ -305,6 +323,7 @@ object TidalBridge {
                     "count" to p.optInt("numberOfTracks"),
                     "image" to (img(p.optString("squareImage")) ?: img(p.optString("image"), "640x428")),
                     "creator" to (p.optJSONObject("creator")?.optString("name")?.takeIf { it != "null" } ?: ""),
+                    "mine" to (p.optJSONObject("creator")?.optLong("id") == uid()),
                 ))
             }
             offset += items.length()
@@ -390,6 +409,81 @@ object TidalBridge {
             if (!url.isNullOrEmpty()) return url
         }
         throw IOException(last)
+    }
+
+    private fun favoriteIds(): Map<String, Any?> {
+        val r = req("GET", "/users/${uid()}/favorites/ids")
+        fun ids(k: String): List<String> {
+            val a = r.optJSONArray(k) ?: return emptyList()
+            return (0 until a.length()).map { a.opt(it).toString() }
+        }
+        return mapOf("tracks" to ids("TRACK"), "albums" to ids("ALBUM"), "artists" to ids("ARTIST"), "playlists" to ids("PLAYLIST"))
+    }
+
+    /** Favorite / unfavorite an album, follow / unfollow an artist, save / unsave a playlist. */
+    private fun favorite(type: String, id: String, on: Boolean): Boolean {
+        val (seg, key) = when (type) {
+            "album" -> "albums" to "albumIds"
+            "artist" -> "artists" to "artistIds"
+            "playlist" -> "playlists" to "uuids"
+            else -> "tracks" to "trackIds"
+        }
+        if (on) req("POST", "/users/${uid()}/favorites/$seg", body = "$key=$id&onArtifactNotFound=FAIL")
+        else req("DELETE", "/users/${uid()}/favorites/$seg/$id")
+        return true
+    }
+
+    private fun etag(uuid: String): String {
+        req("GET", "/playlists/$uuid")
+        return lastEtag ?: "*"
+    }
+
+    /** Current track ids of one of your playlists, in order. */
+    private fun playlistIds(uuid: String): MutableList<String> {
+        val out = ArrayList<String>()
+        var offset = 0
+        while (true) {
+            val r = req("GET", "/playlists/$uuid/items", mapOf("limit" to "100", "offset" to "$offset"))
+            val items = r.optJSONArray("items") ?: break
+            for (i in 0 until items.length()) {
+                out.add(items.optJSONObject(i)?.optJSONObject("item")?.opt("id")?.toString() ?: "")
+            }
+            offset += items.length()
+            if (items.length() < 100 || offset >= r.optInt("totalNumberOfItems", 0)) break
+        }
+        return out
+    }
+
+    /**
+     * Renames, adds to, removes from and reorders one of your TIDAL playlists.
+     * [order] is every track id in the order wanted (left-out ones are removed).
+     */
+    private fun editPlaylist(uuid: String, title: String?, order: List<String>?, add: List<String>): Boolean {
+        if (!title.isNullOrBlank()) {
+            req("POST", "/playlists/$uuid", body = "title=${URLEncoder.encode(title, "UTF-8")}", ifNoneMatch = etag(uuid))
+        }
+        if (add.isNotEmpty()) {
+            req("POST", "/playlists/$uuid/items",
+                body = "trackIds=${add.joinToString(",")}&onArtifactNotFound=SKIP&onDupes=ADD", ifNoneMatch = etag(uuid))
+        }
+        if (order == null) return true
+        val sim = playlistIds(uuid)
+        val keep = order.toSet()
+        for (i in sim.indices.reversed()) {
+            if (sim[i] !in keep) {
+                req("DELETE", "/playlists/$uuid/items/$i", ifNoneMatch = etag(uuid))
+                sim.removeAt(i)
+            }
+        }
+        val target = order.filter { it in sim }
+        for (i in target.indices) {
+            val j = sim.indexOf(target[i])
+            if (j == i || j < 0) continue
+            req("POST", "/playlists/$uuid/items/$j", body = "toIndex=$i", ifNoneMatch = etag(uuid))
+            sim.removeAt(j)
+            sim.add(i, target[i])
+        }
+        return true
     }
 
     private fun like(id: String, on: Boolean): Boolean {

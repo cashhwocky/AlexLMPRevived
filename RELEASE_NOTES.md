@@ -1,3 +1,23 @@
+# AlexLMP Revived 2.6.0
+
+## TIDAL + YouTube Music, side by side
+- Setup now has a Connect TIDAL option right under YouTube Music
+- My Collection shows a YouTube Music library and a TIDAL library, each only when you're signed in to it
+- TIDAL favorites, playlists, albums and artists now open right away and load inside the page
+- Hearts stay in sync with TIDAL: songs you favorite on TIDAL show as liked here, and liking here likes on TIDAL
+- Save albums and playlists and follow artists on TIDAL from their pages
+- Saving albums and playlists here also saves them on YouTube Music, and you can subscribe to artists from their page
+- Edit your own YouTube Music and TIDAL playlists: rename, drag to reorder, remove songs. Changes happen on YouTube Music / TIDAL too
+- Add to playlist now lists your YouTube Music or TIDAL playlists (for songs from that service) plus the ones on this phone
+
+## A bit more color
+- New floating tab bar with a grey pill that slides between tabs
+- Rounded floating mini player everywhere, including album, playlist and artist pages (no more old player bar)
+- Colorful rounded icons in My Collection, colorful genre tiles in Explore, rounder covers and a softer player
+- Pick your accent color in Settings > Appearance
+
+If you enjoy the app, consider supporting development. <3
+
 # AlexLMP Revived 2.5.0
 
 ## TIDAL, next to YouTube Music
