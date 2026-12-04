@@ -442,6 +442,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  int intOf(String key, int def) {
+    try {
+      return _prefs?.getInt(key) ?? def;
+    } catch (_) {
+      return def;
+    }
+  }
+
+  void setI(String key, int v) {
+    _prefs?.setInt(key, v);
+    notifyListeners();
+  }
+
   /// 'alex' (default look) or 'community' (Google / Material 3 look).
   String get appStyle => str('app_style', 'bloom');
   bool get community => appStyle == 'community';
@@ -810,6 +823,18 @@ class AppState extends ChangeNotifier {
   final Map<String, (bool, DateTime)> _recentLikeTaps = {};
 
   /// Replace the YouTube likes with what YouTube Music says (LM playlist).
+  /// Mirrors your TIDAL favorite tracks into the hearts here.
+  void syncTidalLikes(Iterable<String> ids) {
+    final next = {for (final id in ids) 'td_$id'};
+    final old = liked.where((id) => id.startsWith('td_')).toSet();
+    if (old.length == next.length && old.containsAll(next)) return;
+    liked
+      ..removeAll(old)
+      ..addAll(next);
+    _prefs?.setStringList('liked_ids', liked.toList());
+    notifyListeners();
+  }
+
   void syncYtLikes(Iterable<String> ids) {
     final next = {...ids};
     final now = DateTime.now();
@@ -3205,6 +3230,33 @@ class YouTubeMusic {
 
   /// Your YouTube Music library playlists. The request is shared/cached so
   /// rebuilding screens doesn't refetch; pass refresh to reload.
+  /// Playlists in your library that you made (and can edit on YouTube Music).
+  static bool isOwnPlaylist(String id) =>
+      id.startsWith('PL') && (cachedLibrary() ?? const <YtPlaylistRef>[]).any((p) => p.playlistId == id);
+
+  /// Rename / add songs / reorder / remove songs on YouTube Music itself.
+  /// [order] lists every videoId in the new order; left-out songs are removed.
+  static Future<void> editPlaylist(String playlistId, {String? title, List<String>? order, List<String> add = const []}) async {
+    await _ytChannel.invokeMethod('ytEditPlaylist', {'playlistId': playlistId, 'title': title, 'order': order, 'add': add});
+    try {
+      prefs?.remove('ytpl_$playlistId');
+    } catch (_) {}
+    if (title != null) unawaited(libraryPlaylists(refresh: true).then((_) {}, onError: (_) {}));
+  }
+
+  /// Save / remove an album or playlist in your YouTube Music library.
+  static Future<void> savePlaylist(String playlistId, bool on) async {
+    try {
+      await _ytChannel.invokeMethod('ytSavePlaylist', {'playlistId': playlistId, 'on': on});
+    } catch (e) {
+      appNotice.value = "Couldn't update YouTube Music. ($e)";
+    }
+  }
+
+  /// Subscribe to / unsubscribe from an artist on YouTube Music.
+  static Future<void> subscribe(String channelId, bool on) =>
+      _ytChannel.invokeMethod('ytSubscribe', {'channelId': channelId, 'on': on});
+
   static Future<List<YtPlaylistRef>> libraryPlaylists({bool refresh = false}) {
     if (!refresh && _libraryCache != null) return _libraryCache!;
     final f = _fetchLibraryPlaylists();
@@ -30928,7 +30980,7 @@ class _ClockPainter extends CustomPainter {
 // When you publish a release: bump kAppVersion here to the SAME number as the
 // release tag (tag v2.2.0  ->  kAppVersion '2.2.0').
 
-const String kAppVersion = '2.5.0';
+const String kAppVersion = '2.6.0';
 /// "Support my project" card at the very top of Settings.
 class SupportCard extends StatefulWidget {
   const SupportCard({super.key});

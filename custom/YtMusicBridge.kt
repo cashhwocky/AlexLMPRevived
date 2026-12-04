@@ -185,6 +185,23 @@ object YtMusicBridge {
                 val ref = call.argument<String>("ref") ?: ""
                 runAsync(result, "YT_ALBUM") { Account.albumPage(ref) }
             }
+            "ytSubscribe" -> {
+                val id = call.argument<String>("channelId") ?: ""
+                val on = call.argument<Boolean>("on") ?: true
+                runAsync(result, "YT_SUB") { Account.subscribe(id, on); true }
+            }
+            "ytSavePlaylist" -> {
+                val id = call.argument<String>("playlistId") ?: ""
+                val on = call.argument<Boolean>("on") ?: true
+                runAsync(result, "YT_SAVE") { Account.savePlaylist(id, on); true }
+            }
+            "ytEditPlaylist" -> {
+                val id = call.argument<String>("playlistId") ?: ""
+                val title = call.argument<String>("title")
+                val order = call.argument<List<String>>("order")
+                val add = call.argument<List<String>>("add") ?: emptyList()
+                runAsync(result, "YT_EDIT") { Account.editPlaylist(id, title, order, add); true }
+            }
             "ytRate" -> {
                 val id = call.argument<String>("videoId") ?: ""
                 val like = call.argument<Boolean>("like") ?: true
@@ -2478,6 +2495,92 @@ object Account {
 
     /** Artist + album for a song (used by "Go to artist" / "Go to album"). */
     /** Likes (or un-likes) a song on your YouTube Music account. */
+    fun subscribe(channelId: String, on: Boolean) {
+        require(channelId.isNotBlank()) { "Missing artist id" }
+        call(if (on) "subscription/subscribe" else "subscription/unsubscribe",
+            JSONObject().put("channelIds", JSONArray().put(channelId)), auth = true)
+    }
+
+    /** Saves an album or playlist to (or removes it from) your YouTube Music library. */
+    fun savePlaylist(playlistId: String, on: Boolean) {
+        require(playlistId.isNotBlank()) { "Missing playlist id" }
+        call(if (on) "like/like" else "like/removelike",
+            JSONObject().put("target", JSONObject().put("playlistId", playlistId)), auth = true)
+    }
+
+    /** The playlist's songs with the per-entry ids YouTube needs for moves and removals. */
+    private fun playlistEntries(playlistId: String): MutableList<Pair<String, String>> {
+        val first = call("browse", JSONObject().put("browseId", "VL$playlistId"), auth = true)
+        val shelf: Any = all(first, "musicPlaylistShelfRenderer").firstOrNull() ?: first
+        val out = ArrayList<Pair<String, String>>()
+        fun addFrom(node: Any?) {
+            for (r in all(node, "musicResponsiveListItemRenderer")) {
+                val song = parseSong(r) ?: continue
+                val set = firstString(r, "playlistSetVideoId") ?: continue
+                out.add((song["videoId"] as String) to set)
+            }
+        }
+        addFrom(shelf)
+        var token = continuationToken(shelf)
+        var pages = 0
+        while (token != null && pages < 30) {
+            pages++
+            val next = call("browse", JSONObject().put("continuation", token), auth = true)
+            val before = out.size
+            addFrom(next)
+            token = continuationToken(next)
+            if (out.size == before) break
+        }
+        return out
+    }
+
+    /**
+     * Renames, adds songs to, removes songs from and reorders one of your playlists
+     * on YouTube Music. [order] is the full list of videoIds in the order wanted
+     * (songs left out are removed); null leaves the songs alone.
+     */
+    fun editPlaylist(playlistId: String, title: String?, order: List<String>?, add: List<String>) {
+        val actions = JSONArray()
+        if (!title.isNullOrBlank()) {
+            actions.put(JSONObject().put("action", "ACTION_SET_PLAYLIST_NAME").put("playlistName", title))
+        }
+        for (v in add) actions.put(JSONObject().put("action", "ACTION_ADD_VIDEO").put("addedVideoId", v).put("dedupeOption", "DEDUPE_OPTION_SKIP"))
+        if (actions.length() > 0) {
+            call("browse/edit_playlist", JSONObject().put("playlistId", playlistId).put("actions", actions), auth = true)
+        }
+        if (order == null) return
+        val cur = playlistEntries(playlistId)
+        val moves = JSONArray()
+        val keep = order.toSet()
+        // Removals.
+        val iter = cur.iterator()
+        while (iter.hasNext()) {
+            val e = iter.next()
+            if (e.first !in keep) {
+                moves.put(JSONObject().put("action", "ACTION_REMOVE_VIDEO").put("setVideoId", e.second).put("removedVideoId", e.first))
+                iter.remove()
+            }
+        }
+        // Moves: walk from the end, putting each song right before the one after it.
+        val target = order.mapNotNull { v -> cur.firstOrNull { c -> c.first == v } }.distinct()
+        val sim = ArrayList(cur)
+        for (i in target.indices.reversed()) {
+            val e = target[i]
+            val succ = target.getOrNull(i + 1)
+            val pos = sim.indexOf(e)
+            val ok = if (succ == null) pos == sim.size - 1 else pos + 1 == sim.indexOf(succ)
+            if (ok) continue
+            val m = JSONObject().put("action", "ACTION_MOVE_VIDEO_BEFORE").put("setVideoId", e.second)
+            if (succ != null) m.put("movedSetVideoIdSuccessor", succ.second)
+            moves.put(m)
+            sim.removeAt(pos)
+            if (succ == null) sim.add(e) else sim.add(sim.indexOf(succ), e)
+        }
+        if (moves.length() > 0) {
+            call("browse/edit_playlist", JSONObject().put("playlistId", playlistId).put("actions", moves), auth = true)
+        }
+    }
+
     fun rate(videoId: String, like: Boolean) {
         call(
             if (like) "like/like" else "like/removelike",
