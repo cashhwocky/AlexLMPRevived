@@ -87,6 +87,8 @@ void xpInit() {
   if (_xpInited) return;
   _xpInited = true;
   unawaited(Tidal.init());
+  // AI DJ and AI chat were removed; stop a session left running from before.
+  if (AiDjState.i.active) unawaited(stopAiDjSession());
   audioHandler.mediaItem.listen((m) => xpNowId.value = m?.id);
   xpNowId.addListener(xpRefreshColors);
   if (!appState.b('sp_v1')) {
@@ -2969,16 +2971,6 @@ class _XpToolsSheetState extends State<_XpToolsSheet> {
                     child: _pill(context, Icons.fast_forward_rounded, 'Skip silence', appState.b('skip_silence')),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: XpPress(
-                    onTap: () {
-                      Navigator.pop(context);
-                      startOrStepAiDj(openInPlayer: context);
-                    },
-                    child: _pill(context, Icons.graphic_eq_rounded, 'AI DJ', false, tertiary: true),
-                  ),
-                ),
               ]),
               const SizedBox(height: 10),
               // Equalizer
@@ -4624,7 +4616,10 @@ class _SpShellState extends State<SpShell> {
   }
 
   void _go(int i) {
-    if (i == _tab) return;
+    if (i == _tab) {
+      if (i == 1) spOpenSearch(context);
+      return;
+    }
     HapticFeedback.selectionClick();
     setState(() {
       _dir = i > _tab ? 1 : -1;
@@ -4698,19 +4693,30 @@ class _SpShellState extends State<SpShell> {
 }
 
 /// Floating rounded tab bar with a grey pill that slides to the active tab.
-class _SpNav extends StatelessWidget {
+/// Drag along it and the pill follows your finger, then snaps to a tab.
+class _SpNav extends StatefulWidget {
   final int current;
   final ValueChanged<int> onSelect;
   const _SpNav({required this.current, required this.onSelect});
   @override
+  State<_SpNav> createState() => _SpNavState();
+}
+
+class _SpNavState extends State<_SpNav> {
+  double? _drag; // pill position in tabs (0..n-1) while dragging
+  int _hover = -1;
+
+  static const _items = [
+    (Icons.home_outlined, Icons.home_rounded, 'Home'),
+    (Icons.search_rounded, Icons.manage_search_rounded, 'Explore'),
+    (Icons.library_music_outlined, Icons.library_music_rounded, 'My Collection'),
+  ];
+
+  @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    const items = [
-      (Icons.home_outlined, Icons.home_rounded, 'Home'),
-      (Icons.search_rounded, Icons.manage_search_rounded, 'Explore'),
-      (Icons.library_music_outlined, Icons.library_music_rounded, 'My Collection'),
-    ];
     final light = cs.brightness == Brightness.light;
+    final n = _items.length;
     return Padding(
       padding: EdgeInsets.fromLTRB(14, 6, 14, 10 + MediaQuery.of(context).padding.bottom),
       child: Container(
@@ -4723,51 +4729,89 @@ class _SpNav extends StatelessWidget {
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(light ? 0.08 : 0.5), blurRadius: 20, offset: const Offset(0, 8))],
         ),
         child: LayoutBuilder(builder: (context, c) {
-          final w = c.maxWidth / items.length;
-          return Stack(children: [
-            // The sliding pill.
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 420),
-              curve: Curves.easeOutBack,
-              left: w * current,
-              top: 0,
-              bottom: 0,
-              width: w,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: light ? const Color(0xFFDADADA) : const Color(0xFF2E2E2E),
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(color: Colors.white.withOpacity(light ? 0.6 : 0.06)),
-                ),
-              ),
-            ),
-            Row(children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: XpPress(
-                    amount: 0.8,
-                    onTap: () => onSelect(i),
-                    child: Container(
-                      color: Colors.transparent,
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        AnimatedScale(
-                          scale: i == current ? 1.08 : 1,
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeOutBack,
-                          child: Icon(i == current ? items[i].$2 : items[i].$1,
-                              size: 23, color: i == current ? cs.onSurface : cs.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(items[i].$3,
-                            style: xpT(10.5,
-                                w: i == current ? FontWeight.w700 : FontWeight.w500,
-                                c: i == current ? cs.onSurface : cs.onSurfaceVariant)),
-                      ]),
-                    ),
+          final w = c.maxWidth / n;
+          double pos(Offset p) => ((p.dx - w / 2) / w).clamp(0.0, n - 1.0);
+          void move(Offset p) {
+            final v = pos(p);
+            final near = v.round();
+            if (near != _hover) {
+              _hover = near;
+              HapticFeedback.selectionClick();
+            }
+            setState(() => _drag = v);
+          }
+
+          void end() {
+            final v = _drag;
+            if (v == null) return;
+            final i = v.round();
+            setState(() {
+              _drag = null;
+              _hover = -1;
+            });
+            widget.onSelect(i);
+          }
+
+          final dragging = _drag != null;
+          final at = _drag ?? widget.current.toDouble();
+          final lit = dragging ? at.round() : widget.current;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (d) => move(d.localPosition),
+            onHorizontalDragUpdate: (d) => move(d.localPosition),
+            onHorizontalDragEnd: (_) => end(),
+            onHorizontalDragCancel: end,
+            child: Stack(clipBehavior: Clip.none, children: [
+              // The pill: follows the finger while dragging, springs to a tab after.
+              AnimatedPositioned(
+                duration: dragging ? Duration.zero : const Duration(milliseconds: 420),
+                curve: Curves.easeOutBack,
+                left: w * at - (dragging ? 4 : 0),
+                top: dragging ? -4 : 0,
+                bottom: dragging ? -4 : 0,
+                width: w + (dragging ? 8 : 0),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  decoration: BoxDecoration(
+                    color: light
+                        ? (dragging ? const Color(0xFFCFCFCF) : const Color(0xFFDADADA))
+                        : (dragging ? const Color(0xFF3A3A3A) : const Color(0xFF2E2E2E)),
+                    borderRadius: BorderRadius.circular(dragging ? 30 : 26),
+                    border: Border.all(color: Colors.white.withOpacity(light ? 0.6 : 0.08)),
+                    boxShadow: dragging
+                        ? [BoxShadow(color: Colors.black.withOpacity(0.35), blurRadius: 14, offset: const Offset(0, 4))]
+                        : const [],
                   ),
                 ),
+              ),
+              Row(children: [
+                for (var i = 0; i < n; i++)
+                  Expanded(
+                    child: XpPress(
+                      amount: 0.8,
+                      onTap: () => widget.onSelect(i),
+                      child: Container(
+                        color: Colors.transparent,
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          AnimatedScale(
+                            scale: i == lit ? (dragging ? 1.18 : 1.08) : 1,
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutBack,
+                            child: Icon(i == lit ? _items[i].$2 : _items[i].$1,
+                                size: 23, color: i == lit ? cs.onSurface : cs.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(_items[i].$3,
+                              style: xpT(10.5,
+                                  w: i == lit ? FontWeight.w700 : FontWeight.w500,
+                                  c: i == lit ? cs.onSurface : cs.onSurfaceVariant)),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ]),
             ]),
-          ]);
+          );
         }),
       ),
     );
@@ -5087,10 +5131,6 @@ class _SpHomePageState extends State<SpHomePage> {
                       children: [
                         spChip(context, 'For you', yt, () => appState.setStr('home_mode', 'youtube')),
                         spChip(context, 'On this phone', !yt, () => appState.setStr('home_mode', 'local')),
-                        spChip(context, 'AI DJ', false, () => startOrStepAiDj(openInPlayer: context)),
-                        if (widget.aiChatBuilder != null)
-                          spChip(context, 'Ask AI', false,
-                              () => Navigator.of(context).push(xpRoute(Scaffold(body: widget.aiChatBuilder!(appState.palette))))),
                       ],
                     ),
                   ),
@@ -5248,18 +5288,18 @@ class SpSearchPage extends StatelessWidget {
       SliverPersistentHeader(
         pinned: true,
         delegate: _SpPinned(
-          height: 62,
+          height: 72,
           child: Container(
             color: cs.surface,
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 8),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+            alignment: Alignment.center,
             child: XpPress(
               amount: 0.3,
-              onTap: () => Navigator.of(context).push(xpRoute(spTidalFirst()
-                  ? const TidalSearchPage()
-                  : const Scaffold(body: XpSearchPage(back: true)))),
+              onTap: () => spOpenSearch(context),
               child: Container(
-                decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(24)),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                height: 54,
+                decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(27)),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: Row(children: [
                   Icon(Icons.search_rounded, color: cs.onSurfaceVariant, size: 22),
                   const SizedBox(width: 10),
@@ -6713,3 +6753,7 @@ const List<Color> kXpAccents = [
 
 /// Only TIDAL is signed in: the main search goes to TIDAL.
 bool spTidalFirst() => Tidal.status.value.signedIn && !ytAccount.value.signedIn;
+
+/// Opens the main search (TIDAL when that's the only account, else YouTube Music).
+void spOpenSearch(BuildContext context) => Navigator.of(context).push(xpRoute(
+    spTidalFirst() ? const TidalSearchPage() : const Scaffold(body: XpSearchPage(back: true))));

@@ -1,3 +1,12 @@
+# AlexLMP Revived 2.6.2
+
+- Bigger search bar in Explore
+- Drag along the tab bar: the grey pill follows your finger and snaps to a tab when you let go
+- Tap Explore again while you're on it to jump straight into search
+- Removed AI DJ and AI chat
+
+If you enjoy the app, consider supporting development. <3
+
 # AlexLMP Revived 2.6.1
 
 - The player is now the "Modern" player from the original AlexLMP: big rounded cover that eases back when paused, accent heart, white seek bar, outlined prev/next circles around a wide Play/Pause button, and shuffle, repeat, sound, share and more underneath
