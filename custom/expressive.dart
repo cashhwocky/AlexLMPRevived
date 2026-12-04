@@ -88,7 +88,7 @@ void xpInit() {
   _xpInited = true;
   unawaited(Tidal.init());
   // AI DJ and AI chat were removed; stop a session left running from before.
-  if (AiDjState.i.active) unawaited(stopAiDjSession());
+  unawaited(stopAiDjSession());
   audioHandler.mediaItem.listen((m) => xpNowId.value = m?.id);
   xpNowId.addListener(xpRefreshColors);
   if (!appState.b('sp_v1')) {
