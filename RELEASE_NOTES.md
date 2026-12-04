@@ -1,3 +1,10 @@
+# AlexLMP Revived 2.6.1
+
+- The player is now the "Modern" player from the original AlexLMP: big rounded cover that eases back when paused, accent heart, white seek bar, outlined prev/next circles around a wide Play/Pause button, and shuffle, repeat, sound, share and more underneath
+- Explore search follows your accounts: only TIDAL signed in means the main search is TIDAL (with a Search YouTube Music button); with YouTube Music it's YouTube Music first (with Search TIDAL when TIDAL is connected)
+
+If you enjoy the app, consider supporting development. <3
+
 # AlexLMP Revived 2.6.0
 
 ## TIDAL + YouTube Music, side by side
