@@ -1,3 +1,16 @@
+# AlexLMP Revived 2.5.0
+
+## TIDAL, next to YouTube Music
+- Connect your TIDAL account in Settings > TIDAL: you get a code, approve it on TIDAL's site, done
+- My Collection gets a TIDAL section: Favorite tracks, Playlists, Albums and Artists
+- Home shows "From your TIDAL" with your latest favorites
+- Explore has a Search TIDAL button
+- TIDAL songs stream in Lossless (FLAC) or High (AAC), your pick in the TIDAL sheet
+- Liking a TIDAL song here also adds it to your TIDAL favorites
+- Needs an active TIDAL subscription. This uses community TIDAL keys, so TIDAL could block it someday; you can paste your own keys under Advanced
+
+If you enjoy the app, consider supporting development. <3
+
 # AlexLMP Revived 2.4.0
 
 ## A simpler look

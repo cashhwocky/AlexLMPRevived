@@ -830,6 +830,19 @@ class AppState extends ChangeNotifier {
   bool isLiked(String id) => liked.contains(id) || _ytLiked.contains(id);
 
   void toggleLike(String id) {
+    if (id.startsWith('td_')) {
+      // TIDAL songs: like here and in your TIDAL favorites.
+      final on = !liked.contains(id);
+      if (on) {
+        liked.add(id);
+      } else {
+        liked.remove(id);
+      }
+      Tidal.syncLike(id, on);
+      _prefs?.setStringList('liked_ids', liked.toList());
+      notifyListeners();
+      return;
+    }
     // Streamed songs go to your YouTube Music likes when you're signed in.
     final vid = audioHandler.trackById(id)?.ytVideoId ??
         (id.startsWith('yt_') ? id.substring(3) : null);
@@ -1021,6 +1034,8 @@ class TrackItem {
   });
 
   bool get isYouTube => ytVideoId != null;
+  bool get isTidal => source.startsWith('tidal:');
+  bool get isLocal => !isYouTube && !isTidal;
 
   Map<String, dynamic> toYtJson() => {
         'videoId': ytVideoId,
@@ -1455,6 +1470,12 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
       if (t.isYouTube) {
         await _setYouTubeSource(t, seq, before: fadeOut);
         if (seq != _loadSeq) return;
+      } else if (t.isTidal) {
+        Tidal.remember(t);
+        final url = await Tidal.streamUrl(t);
+        if (fadeOut != null) await fadeOut;
+        if (seq != _loadSeq) return;
+        await player.setAudioSource(AudioSource.uri(Uri.parse(url), tag: t.id));
       } else {
         if (fadeOut != null) await fadeOut;
         if (seq != _loadSeq) return;
@@ -30907,7 +30928,7 @@ class _ClockPainter extends CustomPainter {
 // When you publish a release: bump kAppVersion here to the SAME number as the
 // release tag (tag v2.2.0  ->  kAppVersion '2.2.0').
 
-const String kAppVersion = '2.4.0';
+const String kAppVersion = '2.5.0';
 /// "Support my project" card at the very top of Settings.
 class SupportCard extends StatefulWidget {
   const SupportCard({super.key});
