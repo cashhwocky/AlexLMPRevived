@@ -2417,6 +2417,70 @@ const List<(String, String, String, IconData)> kPmLayouts = [
 ];
 
 
+// Optional visual treatments. The existing player remains the default.
+const _xpPlayerLooks = <(String, String, String, IconData)>[
+  ('classic', 'Classic', 'The original minimal player', Icons.crop_square_rounded),
+  ('afterglow', 'Afterglow', 'Soft gradients from your cover art', Icons.gradient_rounded),
+  ('vinyl', 'Vinyl', 'Round artwork with a record-style frame', Icons.album_outlined),
+];
+
+String get _xpPlayerLook {
+  final value = appState.str('xp_player_look', 'classic');
+  return _xpPlayerLooks.any((option) => option.$1 == value) ? value : 'classic';
+}
+
+class _XpPlayerBackdrop extends StatefulWidget {
+  final TrackItem track;
+  const _XpPlayerBackdrop({required this.track});
+
+  @override
+  State<_XpPlayerBackdrop> createState() => _XpPlayerBackdropState();
+}
+
+class _XpPlayerBackdropState extends State<_XpPlayerBackdrop> {
+  late Future<Color?> _color;
+
+  @override
+  void initState() {
+    super.initState();
+    _color = spArtColor(widget.track);
+  }
+
+  @override
+  void didUpdateWidget(covariant _XpPlayerBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.track.id != widget.track.id ||
+        oldWidget.track.artworkUrl != widget.track.artworkUrl) {
+      _color = spArtColor(widget.track);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final dark = cs.brightness == Brightness.dark;
+    return FutureBuilder<Color?>(
+      future: _color,
+      builder: (context, snapshot) {
+        final seed = snapshot.data ?? cs.primary;
+        final tint = Color.lerp(cs.surface, seed, dark ? 0.25 : 0.13)!;
+        return AnimatedContainer(
+          duration: MediaQuery.of(context).disableAnimations
+              ? Duration.zero : const Duration(milliseconds: 550),
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0.0, -0.55),
+              radius: 1.2,
+              colors: [tint, Color.lerp(tint, cs.surface, 0.55)!, cs.surface],
+              stops: const [0.0, 0.5, 1.0],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class XpPlayerScreen extends StatelessWidget {
   const XpPlayerScreen({super.key});
   @override
@@ -2438,6 +2502,10 @@ class XpPlayerScreen extends StatelessWidget {
             backgroundColor: cs.surface,
             body: _XpSwipeDown(
               child: Stack(children: [
+                if (_xpPlayerLook == 'afterglow')
+                  Positioned.fill(
+                    child: IgnorePointer(child: _XpPlayerBackdrop(track: t)),
+                  ),
                 Positioned.fill(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 420),
@@ -4399,6 +4467,12 @@ class XpSettingsPage extends StatelessWidget {
             applyNativeSettings();
           }),
         ]),
+        xpSettingsGroup(context, 'Player', [
+          xpSettingsRow(context, Icons.album_outlined, 'Now playing style',
+              _xpPlayerLooks.firstWhere((option) => option.$1 == _xpPlayerLook).$2,
+              () => showXpChoiceSheet(context, 'Now playing style', 'xp_player_look',
+                  'classic', _xpPlayerLooks)),
+        ]),
         xpSettingsGroup(context, 'Start', [
           xpSettingsRow(context, Icons.start_rounded, 'Open the app on',
               const {'home': 'Home', 'library': 'My Collection', 'search': 'Explore'}[appState.str('xp_start_tab', 'home')] ?? 'Home',
@@ -5674,6 +5748,7 @@ class _SpPlayer extends StatelessWidget {
     final cs = context.cs;
     final t = track;
     final fg = cs.onSurface;
+    final vinyl = _xpPlayerLook == 'vinyl';
     Widget roundBtn(IconData icon, String tip, VoidCallback onTap) =>
         XpIconBtn(icon, size: 44, bg: Colors.transparent, fg: fg, tip: tip, onTap: onTap);
     Widget circle(IconData icon, VoidCallback onTap) => XpPress(
@@ -5724,7 +5799,8 @@ class _SpPlayer extends StatelessWidget {
                       curve: Curves.easeOutBack,
                       child: Container(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(26),
+                          shape: vinyl ? BoxShape.circle : BoxShape.rectangle,
+                          borderRadius: vinyl ? null : BorderRadius.circular(26),
                           color: cs.surfaceContainerHigh,
                           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.5), blurRadius: 34, offset: const Offset(0, 16))],
                         ),
@@ -5733,7 +5809,37 @@ class _SpPlayer extends StatelessWidget {
                           duration: const Duration(milliseconds: 320),
                           child: KeyedSubtree(
                             key: ValueKey(t.id),
-                            child: SizedBox.expand(
+                            child: vinyl
+                                ? Stack(fit: StackFit.expand, children: [
+                                    const DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: SweepGradient(
+                                          colors: [Color(0xFF161616), Color(0xFF393939), Color(0xFF161616),
+                                            Color(0xFF303030), Color(0xFF161616)],
+                                        ),
+                                      ),
+                                    ),
+                                    for (final fraction in const [0.96, 0.90, 0.84, 0.78])
+                                      Center(
+                                        child: FractionallySizedBox(
+                                          widthFactor: fraction, heightFactor: fraction,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              border: Border.all(color: Colors.white12),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    Center(
+                                      child: FractionallySizedBox(
+                                        widthFactor: 0.70, heightFactor: 0.70,
+                                        child: ClipOval(child: xpTrackArt(t, hiRes: true)),
+                                      ),
+                                    ),
+                                  ])
+                                : SizedBox.expand(
                               child: FittedBox(
                                 fit: BoxFit.cover,
                                 clipBehavior: Clip.hardEdge,
