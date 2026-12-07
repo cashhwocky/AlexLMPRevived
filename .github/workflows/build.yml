@@ -469,7 +469,8 @@ jobs:
           else
             echo "::warning::KEYSTORE_BASE64 secret not set - signing with a throwaway debug key. Updates won't install over older versions."
           fi
-          VERSION_NAME=$(grep -oP "kAppVersion = '\K[^']+" custom/main.dart || echo "2.0.0")
+          VERSION_NAME=$(grep -m1 -oP "kAppVersion = '\K[^']+" custom/main.dart | head -n1 || true)
+          VERSION_NAME=${VERSION_NAME:-2.0.0}
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$((100000 + ${{ github.run_number }} * 5000))" >> "$GITHUB_ENV"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then AUTO_TAG="$GITHUB_REF_NAME"; else AUTO_TAG="v${VERSION_NAME}.${{ github.run_number }}"; fi
