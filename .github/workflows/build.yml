@@ -40,6 +40,7 @@ jobs:
           cp custom/pubspec.yaml app_build/pubspec.yaml
           cp custom/main.dart app_build/lib/main.dart
           cp custom/alex_account.dart app_build/lib/alex_account.dart
+          cp custom/alex_cloud.dart app_build/lib/alex_cloud.dart
           cp custom/tab_dock.dart app_build/lib/tab_dock.dart
           cp custom/tidal_style.dart app_build/lib/tidal_style.dart
           cp custom/revived_shell.dart app_build/lib/revived_shell.dart

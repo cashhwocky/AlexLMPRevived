@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'alex_cloud.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -246,7 +247,9 @@ class _AlexAccountScreenState extends State<AlexAccountScreen> {
                 const SizedBox(height: 12),
                 Text(user.email ?? 'Signed in', textAlign: TextAlign.center),
                 const SizedBox(height: 16),
-                OutlinedButton(onPressed: busy ? null : () => perform(() async {
+                const AlexCloudTile(),
+                const SizedBox(height: 16),
+                OutlinedButton(onPressed: busy || AlexCloudBackup.instance.busy ? null : () => perform(() async {
                   await account.client!.auth.signOut(scope: SignOutScope.local);
                   if (mounted) { email.clear(); password.clear(); }
                 }), child: const Text('Sign out of AlexLMP')),
