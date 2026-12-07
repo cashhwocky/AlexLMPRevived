@@ -525,7 +525,6 @@ jobs:
         env:
           ALEX_AUTH_URL: ${{ vars.ALEX_AUTH_URL || 'https://ubxhidccglfjgpdtvmps.supabase.co' }}
           ALEX_AUTH_PUBLIC_KEY: ${{ vars.ALEX_AUTH_PUBLIC_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVieGhpZGNjZ2xmamdwZHR2bXBzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NTYzMjksImV4cCI6MjExMjIzMjMyOX0.06nKXC5WZLywnKUo33vLyiNPjJ5NBk7gGiueVTFwlCo' }}
-        env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: alexlmp
@@ -558,7 +557,7 @@ jobs:
           path: app_build/build/app/outputs/flutter-apk/app-release.apk
 
       - name: Prepare Release APKs and Auto-Tag
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             AUTO_TAG="$GITHUB_REF_NAME"
@@ -573,7 +572,7 @@ jobs:
           cp app_build/build/app/outputs/flutter-apk/app-x86_64-release.apk "release_apks/AlexLMPRevived-${AUTO_TAG}-x86_64.apk"
 
       - name: Auto-Publish GitHub Release
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.AUTO_TAG }}
