@@ -96,7 +96,8 @@ class AlexAccountTile extends StatelessWidget {
 }
 
 class AlexAccountScreen extends StatefulWidget {
-  const AlexAccountScreen({super.key});
+  final bool startWithGoogle;
+  const AlexAccountScreen({super.key, this.startWithGoogle = false});
   @override
   State<AlexAccountScreen> createState() => _AlexAccountScreenState();
 }
@@ -109,6 +110,14 @@ class _AlexAccountScreenState extends State<AlexAccountScreen> {
   bool create = false;
   bool hide = true;
   String? message;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.startWithGoogle) WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && account.client != null && account.user == null) unawaited(google());
+    });
+  }
 
   @override
   void dispose() {

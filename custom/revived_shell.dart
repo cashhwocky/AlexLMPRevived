@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import 'main.dart';
+import 'alex_account.dart';
 import 'expressive.dart';
 import 'mix_lab.dart';
 
@@ -624,7 +625,6 @@ class _RevivedSetupScreenState extends State<RevivedSetupScreen> {
   final PageController _pageCtrl = PageController();
   int _step = 0;
   bool _storageOk = false;
-  bool _signingIn = false;
 
   @override
   void dispose() {
@@ -654,19 +654,11 @@ class _RevivedSetupScreenState extends State<RevivedSetupScreen> {
     if (mounted) setState(() => _storageOk = ok);
   }
 
-  Future<void> _signIn() async {
-    HapticFeedback.lightImpact();
-    setState(() => _signingIn = true);
-    try {
-      await YouTubeMusic.signIn();
-    } catch (_) {}
-    if (mounted) setState(() => _signingIn = false);
-  }
-
   void _finish() {
     HapticFeedback.mediumImpact();
     appState.setB('setup_done', true);
-    appState.setStr('home_mode', 'youtube');
+    appState.setStr('home_mode', 'local');
+    appState.setB('alex_music_home', true);
     Navigator.of(context).pushReplacement(_revivedRoute(const AlexLmpRoot()));
   }
 
@@ -815,96 +807,38 @@ class _RevivedSetupScreenState extends State<RevivedSetupScreen> {
       );
 
   Widget _stepSignIn() => ListenableBuilder(
-        listenable: Listenable.merge([ytAccount, Tidal.status]),
-        builder: (_, __) {
-          final acc = ytAccount.value;
-          final ytIn = acc.signedIn;
-          final tidalIn = Tidal.status.value.signedIn;
-          final signedIn = ytIn || tidalIn;
-          return Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Step 3 of 3', style: TextStyle(color: _kTealText, fontSize: 13, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                const Text('Connect your music', style: TextStyle(color: _kText, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.6)),
-                const SizedBox(height: 8),
-                const Text('Sign in to YouTube Music, TIDAL or both to stream and sync your likes and playlists.', style: TextStyle(color: _kSub, fontSize: 15, height: 1.4)),
-                const SizedBox(height: 28),
-                _SpringTap(
-                  onTap: (ytIn || _signingIn) ? null : _signIn,
-                  child: Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: _kCard,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: ytIn ? _kTealText : _kBorder),
-                    ),
-                    child: Row(
-                      children: [
-                        _signingIn
-                            ? const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                            : Icon(ytIn ? Icons.check_circle_rounded : Icons.play_circle_fill_rounded, color: ytIn ? _kTealText : _kCrimson, size: 30),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(ytIn ? 'Signed in as ${acc.name ?? "YouTube user"}' : 'Connect YouTube Music', style: const TextStyle(color: _kText, fontSize: 15.5, fontWeight: FontWeight.w700)),
-                              Text(ytIn ? 'Ready to listen' : 'Tap to sign in with Google', style: const TextStyle(color: _kSub, fontSize: 13)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _SpringTap(
-                  onTap: tidalIn ? null : () => showTidalSheet(context),
-                  child: Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: _kCard,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: tidalIn ? _kTealText : _kBorder),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(tidalIn ? Icons.check_circle_rounded : Icons.waves_rounded,
-                            color: tidalIn ? _kTealText : const Color(0xFF33D1D9), size: 30),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(tidalIn ? 'Signed in as ${Tidal.status.value.name ?? "TIDAL"}' : 'Connect TIDAL',
-                                  style: const TextStyle(color: _kText, fontSize: 15.5, fontWeight: FontWeight.w700)),
-                              Text(tidalIn ? 'Ready to listen in lossless' : 'Tap to sign in with a code',
-                                  style: const TextStyle(color: _kSub, fontSize: 13)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                _primaryPillBtn(signedIn ? 'Start listening' : 'Sign in to continue', signedIn ? _finish : null),
-                if (!signedIn) ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: TextButton(onPressed: _finish, child: const Text('Skip for now', style: TextStyle(color: _kSub, fontSize: 14.5, fontWeight: FontWeight.w600))),
-                  ),
-                ],
-              ],
-            ),
-          );
-        },
+    listenable: AlexAccount.instance,
+    builder: (context, _) {
+      final account = AlexAccount.instance;
+      final signedIn = account.user != null;
+      void openAccount({bool google = false}) {
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => AlexAccountScreen(startWithGoogle: google),
+        ));
+      }
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Step 3 of 3', style: TextStyle(color: _kTealText, fontSize: 13, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          const Text('Your AlexLMP Account', style: TextStyle(color: _kText, fontSize: 32, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          const Text('Your library, likes and listening activity, all in one place.', style: TextStyle(color: _kSub, fontSize: 15, height: 1.4)),
+          const SizedBox(height: 28),
+          if (signedIn) ...[
+            ListTile(leading: const Icon(Icons.verified_user_outlined), title: Text(account.user?.email ?? 'Signed in'), subtitle: const Text('AlexLMP Account'), onTap: () => openAccount()),
+            OutlinedButton(onPressed: () => openAccount(), child: const Text('Manage cloud library')),
+          ] else ...[
+            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => openAccount(), icon: const Icon(Icons.account_circle_outlined), label: const Text('AlexLMP Login / Create account'))),
+            const SizedBox(height: 12),
+            SizedBox(width: double.infinity, child: OutlinedButton(onPressed: account.client == null ? null : () => openAccount(google: true), child: const Text('Continue with Google'))),
+          ],
+          const Spacer(),
+          _primaryPillBtn(signedIn ? 'Start listening' : 'Continue as guest', _finish),
+        ]),
       );
+    },
+  );
 
   Widget _primaryPillBtn(String label, VoidCallback? onTap) => SizedBox(
         width: double.infinity,

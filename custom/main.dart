@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'alex_account.dart';
 import 'alex_cloud.dart';
+import 'alex_music.dart';
 import 'ai_features.dart';
 import 'ai_music_chat.dart';
 import 'tab_dock.dart';
@@ -358,7 +359,7 @@ class AppPalette {
       all.firstWhere((p) => p.name == name, orElse: () => classicBlue);
 }
 
-bool _cloudTrackId(String id) => RegExp(r'^(yt_|td_)[A-Za-z0-9_-]+$').hasMatch(id);
+bool _cloudTrackId(String id) => RegExp(r'^(yt_|td_|ax_)[A-Za-z0-9_-]+$').hasMatch(id);
 
 // Only portable song references. No paths, provider tokens, or audio.
 Map<String, dynamic> captureAlexLibrary() {
@@ -1201,7 +1202,8 @@ class TrackItem {
 
   bool get isYouTube => ytVideoId != null;
   bool get isTidal => source.startsWith('tidal:');
-  bool get isLocal => !isYouTube && !isTidal;
+  bool get isAlexMusic => id.startsWith('ax_') && Uri.tryParse(source)?.scheme == 'https';
+  bool get isLocal => !isYouTube && !isTidal && !isAlexMusic;
 
   Map<String, dynamic> toYtJson() => {
         'videoId': ytVideoId,
@@ -1238,6 +1240,7 @@ class TrackItem {
         }
       } catch (_) {}
     }
+    if (isAlexMusic) return Uri.parse(source);
     return source.startsWith('content://')
         ? Uri.parse(source)
         : Uri.file(source);
@@ -1636,6 +1639,10 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
       if (t.isYouTube) {
         await _setYouTubeSource(t, seq, before: fadeOut);
         if (seq != _loadSeq) return;
+      } else if (t.isAlexMusic) {
+        if (fadeOut != null) await fadeOut;
+        if (seq != _loadSeq) return;
+        await player.setAudioSource(AudioSource.uri(t.playbackUri, tag: t.id));
       } else if (t.isTidal) {
         Tidal.remember(t);
         final url = await Tidal.streamUrl(t);
@@ -1681,6 +1688,7 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
         _switching = false;
         _publishState();
       }
+      if (t.isAlexMusic && play) appNotice.value = 'Could not load this AlexLMP Music track.';
       if (t.isYouTube && play) {
         final detail = e is PlatformException ? (e.message ?? e.code) : '$e';
         if (detail.contains('AgeRestrictedContentException') ||
@@ -2804,7 +2812,7 @@ Future<void> scanDeviceAudio() async {
     }
     final imported = audioHandler.tracks
         .where((t) =>
-            (t.id.startsWith('local_') || t.id.startsWith('yt_')) &&
+            (t.id.startsWith('local_') || t.id.startsWith('yt_') || t.isAlexMusic) &&
             !appState.isDeleted(t.id, t.filePath ?? t.source))
         .toList();
     final localImported = imported.where((t) => !t.isYouTube).toList();
@@ -4782,6 +4790,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
         final bottomInset = MediaQuery.of(context).padding.bottom;
         _dockOverlay = true;
 
+        if (appState.b('alex_music_home')) return const AlexMusicScreen();
         if (true) {
           return SpShell(aiChatBuilder: _aiPageStd);
         }
@@ -17214,6 +17223,7 @@ class SettingsScreen extends StatelessWidget {
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     const AlexAccountTile(),
+                    const AlexMusicTile(),
                     const SizedBox(height: 12),
                     const SupportCard(),
                     const SizedBox(height: 18),
