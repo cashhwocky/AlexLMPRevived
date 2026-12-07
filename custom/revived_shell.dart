@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'main.dart';
 import 'expressive.dart';
+import 'mix_lab.dart';
 
 // ── Palette (matches the Material 3 Expressive look) ─────────────────────────
 const Color _kBg = Color(0xFF1A1210);
@@ -1174,6 +1175,18 @@ class _RevivedAppShellState extends State<RevivedAppShell> {
             ],
           ),
           const SizedBox(height: 18),
+
+          Card(
+            color: _kCardHigh,
+            child: ListTile(
+              leading: const Icon(Icons.auto_awesome_rounded, color: _kTealText, size: 30),
+              title: const Text('Mix Lab', style: TextStyle(color: _kText, fontWeight: FontWeight.w800)),
+              subtitle: const Text('Build a timed mix from your local library', style: TextStyle(color: _kSub)),
+              trailing: const Icon(Icons.chevron_right_rounded, color: _kSub),
+              onTap: () => openMixLab(context, widget.tracks),
+            ),
+          ),
+          const SizedBox(height: 12),
 
           // Live Spotlight Card (Reactive Aura + Animated Art + Live EQ)
           if (spotlight != null) ...[
@@ -2982,6 +2995,11 @@ class _RevivedPlayerScreenState extends State<RevivedPlayerScreen> {
                       ),
                     ),
                   ),
+                  IconButton(
+                    tooltip: 'Track cue points',
+                    icon: const Icon(Icons.bookmark_border_rounded, color: Colors.white),
+                    onPressed: () => openCuePoints(context, track),
+                  ),
                   IconButton(icon: const Icon(Icons.more_vert_rounded, color: Colors.white), onPressed: () => showRevivedTrackMenu(context, track)),
                 ],
               ),
@@ -3053,6 +3071,11 @@ class _RevivedPlayerScreenState extends State<RevivedPlayerScreen> {
                     decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white12),
                     child: _coverArt(track, size: 42),
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Track cue points',
+                  icon: const Icon(Icons.bookmark_border_rounded, color: Colors.white),
+                  onPressed: () => openCuePoints(context, track),
                 ),
                 _SpringTap(
                   scaleDown: 0.88,
@@ -3523,6 +3546,14 @@ class RevivedSettingsScreen extends StatelessWidget {
               const SizedBox(height: 18),
               _section('Tools & library'),
               _card([
+                ListTile(
+                  leading: const Icon(Icons.auto_awesome_rounded, color: _kTealText),
+                  title: const Text('Mix Lab', style: TextStyle(color: _kText, fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Timed mixes from your local tracks', style: TextStyle(color: _kSub)),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: _kSub),
+                  onTap: () => openMixLab(context, audioHandler.tracks),
+                ),
+                const Divider(color: _kBorder, height: 1),
                 ListTile(
                   leading: const Icon(Icons.bar_chart_rounded, color: _kTealText),
                   title: const Text('Listening stats', style: TextStyle(color: _kText, fontWeight: FontWeight.w600)),
