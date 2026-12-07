@@ -523,8 +523,8 @@ jobs:
       - name: Build APK
         working-directory: app_build
         env:
-          ALEX_AUTH_URL: ${{ vars.ALEX_AUTH_URL }}
-          ALEX_AUTH_PUBLIC_KEY: ${{ vars.ALEX_AUTH_PUBLIC_KEY }}
+          ALEX_AUTH_URL: ${{ vars.ALEX_AUTH_URL || 'https://ubxhidccglfjgpdtvmps.supabase.co' }}
+          ALEX_AUTH_PUBLIC_KEY: ${{ vars.ALEX_AUTH_PUBLIC_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVieGhpZGNjZ2xmamdwZHR2bXBzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NTYzMjksImV4cCI6MjExMjIzMjMyOX0.06nKXC5WZLywnKUo33vLyiNPjJ5NBk7gGiueVTFwlCo' }}
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
