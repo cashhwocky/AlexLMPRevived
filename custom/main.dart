@@ -18,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'alex_account.dart';
 import 'ai_features.dart';
 import 'ai_music_chat.dart';
 import 'tab_dock.dart';
@@ -118,6 +119,7 @@ Future<void> main() async {
   unawaited(ListenStats.i.start());
 
   runApp(const AlexLmpApp());
+  unawaited(AlexAccount.instance.initialize());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -17072,6 +17074,8 @@ class SettingsScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 48),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
+                    const AlexAccountTile(),
+                    const SizedBox(height: 12),
                     const SupportCard(),
                     const SizedBox(height: 18),
                     ..._appearance(context, pal, cs),
@@ -32630,6 +32634,8 @@ void showYtAccountSheet(BuildContext context) {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const AlexAccountTile(),
+                const SizedBox(height: 16),
                 YtNetworkImage(
                   url: acc.photo,
                   size: 72,

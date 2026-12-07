@@ -39,6 +39,7 @@ jobs:
         run: |
           cp custom/pubspec.yaml app_build/pubspec.yaml
           cp custom/main.dart app_build/lib/main.dart
+          cp custom/alex_account.dart app_build/lib/alex_account.dart
           cp custom/tab_dock.dart app_build/lib/tab_dock.dart
           cp custom/tidal_style.dart app_build/lib/tidal_style.dart
           cp custom/revived_shell.dart app_build/lib/revived_shell.dart
@@ -521,6 +522,9 @@ jobs:
       - name: Build APK
         working-directory: app_build
         env:
+          ALEX_AUTH_URL: ${{ vars.ALEX_AUTH_URL }}
+          ALEX_AUTH_PUBLIC_KEY: ${{ vars.ALEX_AUTH_PUBLIC_KEY }}
+        env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: alexlmp
@@ -543,8 +547,8 @@ jobs:
               open(p, "w", encoding="utf-8").write(s)
           print("Manifest flutterEmbedding check:", [l.strip() for l in s.splitlines() if "flutterEmbedding" in l])
           PYEOF
-          flutter build apk --release --dart-define=APP_BUILD_VER=${{ env.AUTO_TAG }}
-          flutter build apk --release --dart-define=APP_BUILD_VER=${{ env.AUTO_TAG }} --split-per-abi --verbose
+          flutter build apk --release --dart-define="ALEX_AUTH_URL=$ALEX_AUTH_URL" --dart-define="ALEX_AUTH_PUBLIC_KEY=$ALEX_AUTH_PUBLIC_KEY" --dart-define=APP_BUILD_VER=${{ env.AUTO_TAG }}
+          flutter build apk --release --dart-define="ALEX_AUTH_URL=$ALEX_AUTH_URL" --dart-define="ALEX_AUTH_PUBLIC_KEY=$ALEX_AUTH_PUBLIC_KEY" --dart-define=APP_BUILD_VER=${{ env.AUTO_TAG }} --split-per-abi --verbose
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
