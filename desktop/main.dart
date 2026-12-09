@@ -182,6 +182,12 @@ class AppPalette {
     required this.playerOnAccent,
   });
 
+  static const desktopStudio = AppPalette(
+    name: 'Revived', accent: Color(0xFFEF936E), onAccent: Color(0xFF201613),
+    container: Color(0xFF29292D), bg: Color(0xFF141416), surface: Color(0xFF19191D),
+    playerBg: Color(0xFF141416), playerSurface: Color(0xFF19191D), playerButton: Color(0xFF29292D),
+    playerAccent: Color(0xFFEF936E), playerOnAccent: Color(0xFF201613),
+  );
   static const classicBlue = AppPalette(
     name: 'Classic Blue',
     accent: Color(0xFF8CD0F0),
@@ -423,7 +429,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// 'alex' (default look) or 'community' (Google / Material 3 look).
-  String get appStyle => str('app_style', 'alex');
+  String get appStyle => isDesktop ? 'alex' : str('app_style', 'alex');
   bool get community => appStyle == 'community';
 
   /// 'local' (files on your phone) or 'youtube' (your YouTube Music).
@@ -450,6 +456,7 @@ class AppState extends ChangeNotifier {
   }
 
   AppPalette get _basePalette {
+    if (isDesktop) return AppPalette.desktopStudio;
     if (useWallpaper && wallpaperColor != null) {
       return AppPalette.fromSeed('Wallpaper', wallpaperColor!);
     }
@@ -459,6 +466,7 @@ class AppState extends ChangeNotifier {
   }
 
   AppPalette get palette {
+    if (isDesktop) return AppPalette.desktopStudio;
     final base = _basePalette;
     if (community || b('m3_colors', true)) {
       return AppPalette.m3(base.accent, pureBlack: b('pure_black'));
@@ -496,8 +504,8 @@ class AppState extends ChangeNotifier {
   }
 
   void setPlayerStyle(String v) {
-    playerStyle = v;
-    _prefs?.setString('player_style', v);
+    playerStyle = isDesktop ? 'alex' : v;
+    _prefs?.setString('player_style', playerStyle);
     notifyListeners();
   }
 
@@ -602,6 +610,17 @@ class AppState extends ChangeNotifier {
     if (playerStyle == 'prestige') playerStyle = 'alex';
     animatedBackground = prefs.getBool('animated_bg') ?? false;
     artBackdrop = prefs.getBool('art_backdrop') ?? false;
+    if (isDesktop) {
+      playerStyle = 'alex';
+      liquidGlass = false;
+      animatedBackground = false;
+      artBackdrop = false;
+      await prefs.setString('app_style', 'alex');
+      await prefs.setString('player_style', 'alex');
+      await prefs.setBool('liquid_glass_beta', false);
+      await prefs.setBool('animated_bg', false);
+      await prefs.setBool('art_backdrop', false);
+    }
     speed = prefs.getDouble('playback_speed') ?? 1.0;
     pitch = prefs.getDouble('playback_pitch') ?? 1.0;
     playlistName = prefs.getString('playlist_name') ?? playlistName;
@@ -4227,7 +4246,7 @@ void openPlayerAfterPlay(BuildContext context) {
   openPlayer(context);
 }
 
-void openPlayer(BuildContext context, {int panel = 0}) {
+void openPlayer(BuildContext context, {int panel = 1}) {
   if (audioHandler.tracks.isEmpty) {
     showAddMusicSheet(context);
     return;
@@ -4440,7 +4459,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
         final tracks = audioHandler.tracks;
         final bottomInset = MediaQuery.of(context).padding.bottom;
 
-        if (isDesktop) return _desktopScaffold(context, pal, tracks);
+        if (isDesktop) return _deskModern(context, AppPalette.desktopStudio);
         if (appState.appStyle == 'signal') {
           return _signalScaffold(context, pal, tracks);
         }
@@ -4955,10 +4974,10 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
   // Sidebar with your library, a top bar with search, Home in the middle, a
   // Now playing panel on the right and the floating player bar.
 
-  static const _dBg = Color(0xFF10100F);
-  static const _dP1 = Color(0xFF191917);
-  static const _dP2 = Color(0xFF252421);
-  static const _dLine = Color(0xFF393632);
+  static const _dBg = Color(0xFF141416);
+  static const _dP1 = Color(0xFF151518);
+  static const _dP2 = Color(0xFF232327);
+  static const _dLine = Color(0xFF2B2B2E);
 
   final _DeskHistory _deskHist = _DeskHistory();
   final FocusNode _deskSearchFocus = FocusNode();
@@ -5006,7 +5025,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
     final yt = appState.homeMode == 'youtube';
     final accent = pal.accent;
     final on = pal.onAccent;
-    final showPanel = _deskPanel && MediaQuery.of(context).size.width >= 1350;
+    final showPanel = _deskPanel && _deskTab.value != 4 && MediaQuery.of(context).size.width >= 1180;
 
     Widget navItem(int i, IconData icon, String label) =>
         ValueListenableBuilder<int>(
@@ -5111,12 +5130,11 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
     }
 
     final likedCount = yt ? null : audioHandler.likedTracks.length;
-    final account = ytAccount.value;
 
     final sidebar = Container(
-      width: 224,
-      padding: const EdgeInsets.fromLTRB(12, 20, 12, 12),
-      decoration: BoxDecoration(color: _dP1, borderRadius: BorderRadius.circular(16), border: Border.all(color: _dLine)),
+      width: 210,
+      padding: const EdgeInsets.fromLTRB(10, 16, 10, 12),
+      decoration: const BoxDecoration(color: _dP1, border: Border(right: BorderSide(color: _dLine))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -5128,15 +5146,19 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
                 const SizedBox(width: 10),
                 const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('AlexLMP', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.7)),
-                  Text('REVIVED / STUDIO', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: kSigT2, fontSize: 10, fontWeight: FontWeight.w700)),
+                  Text('Revived', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: kSigT2, fontSize: 10, fontWeight: FontWeight.w700)),
                 ])),
               ],
             ),
           ),
           navItem(0, Icons.home_rounded, 'Home'),
-          navItem(1, Icons.sensors_rounded, 'Mix'),
+          navItem(1, Icons.explore_outlined, 'Discover'),
           navItem(2, Icons.library_music_rounded, 'Collection'),
-          navItem(4, Icons.tune_rounded, 'Settings'),
+          navItem(5, Icons.music_note_outlined, 'Songs'),
+          navItem(6, Icons.album_outlined, 'Albums'),
+          navItem(7, Icons.person_outline, 'Artists'),
+          navItem(8, Icons.history_rounded, 'Recently played'),
+          navItem(4, Icons.settings_outlined, 'Settings'),
           Container(
             margin: const EdgeInsets.fromLTRB(4, 14, 4, 8),
             padding: const EdgeInsets.all(4),
@@ -5154,7 +5176,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
             child: Row(
               children: [
                 const Expanded(
-                  child: Text('YOUR LIBRARY',
+                  child: Text('Your library',
                       style: TextStyle(
                           color: kSigT3,
                           fontSize: 12,
@@ -5224,54 +5246,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          Material(
-            color: Colors.white.withOpacity(0.04),
-            borderRadius: BorderRadius.circular(14),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => _deskGo(4),
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 17,
-                      backgroundColor: const Color(0xFF3A3550),
-                      backgroundImage: account.photo == null
-                          ? null
-                          : NetworkImage(account.photo!),
-                      child: account.photo != null
-                          ? null
-                          : Text(
-                              ((account.name ?? '').trim().isEmpty ? 'A' : account.name!.trim().substring(0, 1)).toUpperCase(),
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700)),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(account.signedIn ? (account.name ?? 'You') : 'Not signed in',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600)),
-                          Text(account.signedIn ? 'YouTube Music' : 'Settings',
-                              style: const TextStyle(color: kSigT3, fontSize: 11.5)),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.tune_rounded, color: kSigT2, size: 19),
-                  ],
-                ),
-              ),
-            ),
-          ),
+
         ],
       ),
     );
@@ -5308,9 +5283,11 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
                   ? null
                   : () => _deskHist.goForward(_deskNav.currentState)),
           const SizedBox(width: 14),
-          SizedBox(
-            width: 420,
-            height: 44,
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: SizedBox(
+            height: 42,
             child: TextField(
               controller: _deskSearch,
               focusNode: _deskSearchFocus,
@@ -5353,6 +5330,8 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
               ),
             ),
           ),
+            ),
+          ),
           const Spacer(),
           roundBtn(
               _deskPanel
@@ -5381,6 +5360,11 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
                       initialQuery: _deskQuery.isEmpty ? null : _deskQuery);
                 case 4:
                   return const SettingsScreen();
+                case 5:
+                case 6:
+                case 7:
+                case 8:
+                  return _deskLibraryView(context, tab);
                 case 0:
                   return Scaffold(
                       backgroundColor: _dBg, body: _deskHome(context, pal));
@@ -5411,7 +5395,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
             child: Scaffold(
               backgroundColor: _dBg,
               body: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                padding: EdgeInsets.zero,
                 child: Column(
                   children: [
                     Expanded(
@@ -5424,7 +5408,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
                             child: Column(
                               children: [
                                 Padding(
-                                  padding: const EdgeInsets.only(top: 6, bottom: 14),
+                                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
                                   child: topBar,
                                 ),
                                 Expanded(
@@ -5434,7 +5418,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
                                       return MediaQuery(
                                         data: mq.copyWith(
                                             size: Size(
-                                                box.maxWidth.clamp(360.0, 620.0),
+                                                box.maxWidth,
                                                 box.maxHeight),
                                             padding: EdgeInsets.zero),
                                         child: content,
@@ -5465,6 +5449,48 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
         ),
       ),
     );
+  }
+
+  Widget _deskLibraryView(BuildContext context, int tab) {
+    final title = const {5: 'Songs', 6: 'Albums', 7: 'Artists', 8: 'Recently played'}[tab]!;
+    final local = audioHandler.tracks.where((t) => appState.homeMode == 'youtube' ? t.isYouTube : !t.isYouTube).toList();
+    final tracks = tab == 8 ? _recentFrom(audioHandler.tracks) : local;
+    final grouped = <String, List<TrackItem>>{};
+    if (tab == 6 || tab == 7) {
+      for (final t in tracks) {
+        final name = tab == 6 ? t.album : t.artist;
+        (grouped[name] ??= <TrackItem>[]).add(t);
+      }
+    }
+    return Scaffold(backgroundColor: _dBg, body: ListView(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 30), children: [
+        Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 16),
+        if (tracks.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('No tracks in this collection yet.')),
+        if (tab == 6 || tab == 7)
+          LayoutBuilder(builder: (context, c) {
+            final cols = (c.maxWidth / 150).floor().clamp(1, 6).toInt();
+            final width = (c.maxWidth - (cols - 1) * 14) / cols;
+            return Wrap(spacing: 14, runSpacing: 20, children: [
+              for (final e in grouped.entries)
+                SizedBox(width: width, child: InkWell(
+                  onTap: () => tab == 6
+                      ? openLocalAlbum(context, e.key, e.value)
+                      : openLocalArtist(context, e.key, e.value),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    ClipRRect(borderRadius: BorderRadius.circular(7), child: AspectRatio(aspectRatio: 1, child: CustomAlbumArtwork(track: e.value.first))),
+                    const SizedBox(height: 7),
+                    Text(e.key.isEmpty ? 'Unknown' : e.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(tab == 6 ? e.value.first.artist : '${e.value.length} songs', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  ]),
+                )),
+            ]);
+          })
+        else
+          for (var i = 0; i < tracks.length; i++)
+            _DeskSongRow(track: tracks[i], onTap: () => _ytPlay(tracks, i)),
+      ],
+    ));
   }
 
   /// Desktop Home from the mockup: greeting, Jump back in, Quick picks in
@@ -5511,10 +5537,8 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
       return Container(
         padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: LinearGradient(
-            colors: [Color.lerp(_dP2, accent, 0.18)!, _dP2],
-          ),
+          borderRadius: BorderRadius.circular(12),
+          color: _dP2, border: Border.all(color: _dLine),
         ),
         child: Row(
           children: [
@@ -5603,9 +5627,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
         });
 
     final out = <Widget>[
-      Text('STUDIO / ${greet.toUpperCase()}', style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
-      const SizedBox(height: 8),
-      Text(first.isEmpty ? 'Your listening space' : 'Your listening space, $first',
+      Text('Home',
           style: const TextStyle(
               color: Colors.white,
               fontSize: 34,
@@ -5620,11 +5642,11 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
         if (d.shelves.isEmpty) c.add(_ytHomeStatus(pal, err, loading));
         if (d.mixes.isNotEmpty) {
           final m = d.mixes.first;
-          c.add(hero(YtNetworkImage(url: m.thumbnail, size: 132), 'JUMP BACK IN',
+          c.add(hero(YtNetworkImage(url: m.thumbnail, size: 132), 'Recently played',
               m.title, m.subtitle, () => _deskPlayShelf(m),
               () => _deskPlayShelf(m, shuffle: true)));
         } else if (d.quick.isNotEmpty) {
-          c.add(hero(CustomAlbumArtwork(track: d.quick.first), 'JUMP BACK IN',
+          c.add(hero(CustomAlbumArtwork(track: d.quick.first), 'Recently played',
               'Quick picks', 'Made from what you play',
               () => _ytPlay(d.quick, 0), () => _ytShuffle(d.quick)));
         }
@@ -5674,7 +5696,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
       } else {
         final quick = _quickPicks(local, 9);
         out
-          ..add(hero(CustomAlbumArtwork(track: local.first), 'YOUR MUSIC',
+          ..add(hero(CustomAlbumArtwork(track: local.first), 'Your music',
               'Everything on this computer',
               '${local.length} ${local.length == 1 ? 'song' : 'songs'}',
               () => _ytPlay(local, 0), () => _ytShuffle(local)))
@@ -5691,7 +5713,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 18, 12, 40),
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 40),
       children: out,
     );
   }
@@ -6561,7 +6583,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (over != null)
-                  Text(over.toUpperCase(),
+                  Text(over,
                       style: const TextStyle(
                           color: Colors.white54,
                           fontSize: 11.5,
@@ -8146,7 +8168,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
         ],
         if (d.again.isNotEmpty) ...[
           const SizedBox(height: 22),
-          _sectionHeader('JUMP BACK IN', 'Listen again'),
+          _sectionHeader('Recently played', 'Listen again'),
           const SizedBox(height: 14),
           SizedBox(
             height: 226,
@@ -10287,7 +10309,7 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
           ),
         ],
         const SizedBox(height: 22),
-        _sectionHeader('JUMP BACK IN', 'Listen again'),
+        _sectionHeader('Recently played', 'Listen again'),
         const SizedBox(height: 14),
         SizedBox(
           height: 226,
@@ -12848,7 +12870,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                           children: [
                             const SignalBars(size: 14),
                             const SizedBox(width: 6),
-                            Text('PLAYLIST',
+                            Text('Playlist',
                                 style: TextStyle(
                                     color: pal.accent,
                                     fontSize: 11.5,
@@ -15336,7 +15358,7 @@ class NowPlayingScreen extends StatelessWidget {
                                     child: Column(
                                       children: [
                                         const Text(
-                                          'NOW PLAYING',
+                                          'Now playing',
                                           style: TextStyle(
                                             color: Color(0xFFE5DDD9),
                                             fontSize: 11,
@@ -17012,6 +17034,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktop) return const _DesktopSettingsPage();
     return ListenableBuilder(
       listenable: Listenable.merge([appState, ytAccount, audioHandler.sleepLabel]),
       builder: (context, _) {
@@ -17087,9 +17110,9 @@ class SettingsScreen extends StatelessWidget {
                     letterSpacing: 0.3,
                   ),
                 ),
-                if (labs) ...[
+                if (labs && !isDesktop) ...[
                   const SizedBox(width: 8),
-                  _badge(pal, 'EXPERIMENTAL'),
+                  _badge(pal, 'Experimental'),
                 ],
               ],
             ),
@@ -17153,7 +17176,7 @@ class SettingsScreen extends StatelessWidget {
           Flexible(
             child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
-          if (badge != null) ...[
+          if (badge != null && !isDesktop) ...[
             const SizedBox(width: 8),
             _badge(pal, badge),
           ],
@@ -17288,7 +17311,7 @@ class SettingsScreen extends StatelessWidget {
           const {
             'alex': 'Revived Studio (Default)',
             'signal': 'AlexLMP Signal',
-            'plus': 'PLUS',
+            'plus': 'Plus',
             'prestige': 'AlexLMP Prestige',
             'pocket': 'Pocket',
             'community': 'Community Suggested',
@@ -17310,7 +17333,7 @@ class SettingsScreen extends StatelessWidget {
           const {
             'alex': 'AlexLMP Classic (Default)',
             'signal': 'AlexLMP Signal',
-            'plus': 'PLUS',
+            'plus': 'Plus',
             'simp': 'AlexLMP',
             'modern': 'Modern',
             'expressive': 'Expressive',
@@ -17374,7 +17397,7 @@ class SettingsScreen extends StatelessWidget {
         _switch(pal, Icons.water_drop_rounded, 'Liquid Glass UI',
             'Frosted glass cards and the draggable glass navigation bar',
             appState.liquidGlass, appState.setLiquidGlass,
-            badge: 'BETA'),
+            badge: 'Beta'),
         _flag(pal, Icons.speed_rounded, 'high_refresh', 'High refresh rate',
             'Use your screen\'s fastest refresh rate (90/120 Hz) instead of 60 Hz',
             def: true, after: (_) => applyNativeSettings()),
@@ -17462,7 +17485,7 @@ class SettingsScreen extends StatelessWidget {
         _switch(pal, Icons.cleaning_services_rounded, 'Stop music on task clear',
             'Stops playback when swiped away from recents',
             appState.stopOnTaskClear, appState.setStopOnTaskClear),
-        FutureBuilder<bool>(
+        if (!isDesktop) FutureBuilder<bool>(
           future: Permission.ignoreBatteryOptimizations.isGranted,
           builder: (context, snap) {
             final ok = snap.data ?? false;
@@ -17560,7 +17583,7 @@ class SettingsScreen extends StatelessWidget {
     return [
       _section(pal, 'Library', Icons.library_music_rounded, [
         _flag(pal, Icons.radar_rounded, 'auto_scan', 'Scan music on launch',
-            'Look for new songs on your phone every time the app opens',
+            isDesktop ? 'Look for new music in your folders at launch' : 'Look for new songs on your phone every time the app opens',
             def: true),
         _flag(pal, Icons.timer_off_rounded, 'hide_short_tracks',
             'Hide short audio', 'Skip clips under 30 seconds (voice notes, ringtones)',
@@ -17592,7 +17615,7 @@ class SettingsScreen extends StatelessWidget {
       _section(pal, 'Labs', Icons.science_rounded, labs: true, [
         _flag(pal, Icons.compare_arrows_rounded, 'crossfade_on', 'Crossfade',
             'Fades each song into the next one',
-            badge: 'BETA'),
+            badge: 'Beta'),
         if (appState.b('crossfade_on'))
           _segments(pal, Icons.timer_outlined, 'Crossfade length',
               appState.d('crossfade_secs', 6.0),
@@ -17600,7 +17623,7 @@ class SettingsScreen extends StatelessWidget {
               (v) => appState.setD('crossfade_secs', v)),
         _flag(pal, Icons.radio_rounded, 'autoplay_radio', 'Autoplay radio',
             'When your queue ends, keep playing similar songs from YouTube Music',
-            badge: 'NEW'),
+            badge: 'New'),
         _segments(pal, Icons.animation_rounded, 'Animation speed',
             appState.d('animation_speed', 1.0),
             <double, String>{0.6: 'Fast', 1.0: 'Normal', 2.0: 'Slow-mo'}, (v) {
@@ -17674,6 +17697,90 @@ class SettingsScreen extends StatelessWidget {
 }
 
 // ═══════════════════════ Sound presets & reverb ═══════════════════════
+
+class _DesktopSettingsPage extends StatefulWidget {
+  const _DesktopSettingsPage();
+  @override
+  State<_DesktopSettingsPage> createState() => _DesktopSettingsPageState();
+}
+
+class _DesktopSettingsPageState extends State<_DesktopSettingsPage> {
+  int _tab = 0;
+  static const _labels = ['General', 'Playback', 'Library', 'Services', 'About'];
+  @override
+  Widget build(BuildContext context) {
+    const legacy = SettingsScreen();
+    const pal = AppPalette.desktopStudio;
+    return ListenableBuilder(
+      listenable: Listenable.merge([appState, ytAccount, audioHandler.sleepLabel]),
+      builder: (context, _) {
+        List<Widget> rows;
+        switch (_tab) {
+          case 1:
+            rows = [
+              ...legacy._playback(context, pal),
+              SettingsScreen._section(pal, 'Transitions', Icons.tune_rounded, [
+                SettingsScreen._flag(pal, Icons.compare_arrows_rounded, 'crossfade_on', 'Crossfade', 'Blend consecutive tracks'),
+                if (appState.b('crossfade_on'))
+                  SettingsScreen._segments(pal, Icons.timer_outlined, 'Crossfade length', appState.d('crossfade_secs', 6.0),
+                    <double, String>{3:'3 s',6:'6 s',10:'10 s'}, (v) => appState.setD('crossfade_secs', v)),
+                SettingsScreen._flag(pal, Icons.radio_rounded, 'autoplay_radio', 'Autoplay', 'Continue with similar songs when the queue ends'),
+              ]),
+            ]; break;
+          case 2: rows = legacy._library(context, pal); break;
+          case 3: rows = legacy._youtube(context, pal); break;
+          case 4:
+            rows = [
+              SettingsScreen._section(pal, 'AlexLMP Revived', Icons.info_outline, [
+                SettingsScreen._tile(pal, Icons.system_update_rounded, 'Check for updates', 'Version $kAppVersion', () => checkForUpdates(context, manual: true)),
+                SettingsScreen._flag(pal, Icons.notifications_outlined, 'update_check', 'Update notifications', 'Notify when a new version is available', def: true),
+              ]),
+              ...legacy._about(context, pal),
+            ]; break;
+          default:
+            rows = [
+              SettingsScreen._section(pal, 'General', Icons.settings_outlined, [
+                SettingsScreen._flag(pal, Icons.headset_off_rounded, 'pause_on_unplug', 'Pause when headphones disconnect', 'Pause playback rather than switch to speakers', def: true),
+                SettingsScreen._flag(pal, Icons.text_rotation_none_rounded, 'word_lyrics', 'Word-by-word lyrics', 'Highlight each word in synced lyrics'),
+                SettingsScreen._tile(pal, Icons.download_done_rounded, 'Downloads', '${OfflineStore.count} songs', () => openDownloads(context)),
+                const ListTile(title: Text('Keyboard shortcuts'), subtitle: Text('Space: play or pause · Ctrl K: search')),
+              ]),
+            ];
+        }
+        Widget item(int i) => Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Material(
+            color: _tab == i ? const Color(0xFF29292D) : Colors.transparent,
+            borderRadius: BorderRadius.circular(7),
+            child: ListTile(dense: true, selected: _tab == i, selectedColor: pal.accent,
+              title: Text(_labels[i]), onTap: () => setState(() => _tab = i)),
+          ),
+        );
+        final pane = ListView(key: ValueKey(_tab), padding: const EdgeInsets.only(bottom: 24), children: rows);
+        return Scaffold(backgroundColor: pal.bg, body: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Settings', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 24),
+            Expanded(child: LayoutBuilder(builder: (context, c) {
+              if (c.maxWidth < 580) return Column(children: [
+                Wrap(spacing: 6, children: [
+                  for (var i=0; i<_labels.length; i++)
+                    ChoiceChip(label: Text(_labels[i]), selected: i==_tab, onSelected: (_) => setState(() => _tab=i)),
+                ]),
+                const SizedBox(height: 12), Expanded(child: pane),
+              ]);
+              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 165, child: ListView(children: [for (var i=0; i<_labels.length; i++) item(i)])),
+                const SizedBox(width: 26), Expanded(child: pane),
+              ]);
+            })),
+          ]),
+        ));
+      },
+    );
+  }
+}
 
 class SoundPreset {
   final String name;
@@ -18992,7 +19099,7 @@ class _SearchScreenState extends State<SearchScreen> {
         if (local.isNotEmpty) ...[
           const Padding(
             padding: EdgeInsets.fromLTRB(2, 16, 2, 6),
-            child: Text('IN YOUR LIBRARY',
+            child: Text('In your library',
                 style: TextStyle(
                     color: Colors.white54,
                     fontSize: 12,
@@ -21867,7 +21974,7 @@ class AlexPlayerView extends StatelessWidget {
                 Expanded(
                   child: Column(
                     children: [
-                      Text('PLAYING FROM',
+                      Text('Playing from',
                           style: TextStyle(
                               color: cs.onSurfaceVariant,
                               fontSize: 10.5,
@@ -23185,7 +23292,7 @@ class _SetupScreenState extends State<SetupScreen> {
               ),
               const SizedBox(width: 12),
               Text(
-                kicker.toUpperCase(),
+                kicker,
                 style: TextStyle(
                   color: accent,
                   fontSize: 12.5,
@@ -23546,7 +23653,7 @@ class _SetupScreenState extends State<SetupScreen> {
     const appStyles = {
       'signal': 'Signal',
       'alex': 'AlexLMP',
-      'plus': 'PLUS',
+      'plus': 'Plus',
       'prestige': 'Prestige',
       'pocket': 'Pocket',
       'community': 'Community',
@@ -23555,7 +23662,7 @@ class _SetupScreenState extends State<SetupScreen> {
     const players = {
       'signal': 'Signal',
       'alex': 'Classic',
-      'plus': 'PLUS',
+      'plus': 'Plus',
       'simp': 'AlexLMP',
       'modern': 'Modern',
       'expressive': 'Expressive',
@@ -23576,7 +23683,7 @@ class _SetupScreenState extends State<SetupScreen> {
         );
     return [
       _heading(Icons.tune_rounded, 'Step 3 · Your way', 'Make it yours',
-          'Pick how it sounds and looks. Everything can be changed later in Settings.',
+          isDesktop ? 'Choose playback preferences. You can change these in Settings.' : 'Pick how it sounds and looks. Everything can be changed later in Settings.',
           accent),
       // Crossfade first.
       ListenableBuilder(
@@ -23609,7 +23716,7 @@ class _SetupScreenState extends State<SetupScreen> {
                                   color: accent.withOpacity(0.18),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
-                                child: Text('BETA',
+                                child: Text('Beta',
                                     style: TextStyle(
                                         color: accent,
                                         fontSize: 10.5,
@@ -23657,7 +23764,7 @@ class _SetupScreenState extends State<SetupScreen> {
           );
         },
       ),
-      ListenableBuilder(
+      if (!isDesktop) ListenableBuilder(
         listenable: appState,
         builder: (context, _) => _card2(
           delay: 70,
@@ -23682,7 +23789,7 @@ class _SetupScreenState extends State<SetupScreen> {
           ),
         ),
       ),
-      ListenableBuilder(
+      if (!isDesktop) ListenableBuilder(
         listenable: appState,
         builder: (context, _) => _card2(
           delay: 140,
@@ -23700,7 +23807,7 @@ class _SetupScreenState extends State<SetupScreen> {
           ),
         ),
       ),
-      ListenableBuilder(
+      if (!isDesktop) ListenableBuilder(
         listenable: appState,
         builder: (context, _) => _card2(
           delay: 210,
@@ -24329,7 +24436,7 @@ class SimpPlayerView extends StatelessWidget {
               child: Column(
                 children: [
                   const SizedBox(height: 14),
-                  Text('NOW PLAYING',
+                  Text('Now playing',
                       style: TextStyle(
                           color: cs.onSurface,
                           fontSize: 12,
@@ -24709,7 +24816,7 @@ class PlusNowTile extends StatelessWidget {
                     children: [
                       NowPlayingBars(color: accent, size: 11),
                       const SizedBox(width: 6),
-                      const Text('NOW',
+                      const Text('Now',
                           style: TextStyle(
                               color: Colors.white,
                               fontSize: 10.5,
@@ -25464,7 +25571,7 @@ class PlusPlayerView extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('PLUS',
+                            Text('Plus',
                                 style: TextStyle(
                                     color: accent,
                                     fontSize: 11,
@@ -26222,7 +26329,7 @@ class PrestigeHeroCard extends StatelessWidget {
                             children: [
                               NowPlayingBars(size: 13),
                               SizedBox(width: 8),
-                              Text('NOW PLAYING',
+                              Text('Now playing',
                                   style: TextStyle(
                                       color: Colors.white70,
                                       fontSize: 11,
@@ -29190,7 +29297,7 @@ class _ListeningStatsScreenState extends State<ListeningStatsScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _period == 3 ? 'ALL TIME' : 'THIS ${_periods[_period].toUpperCase()}',
+              _period == 3 ? 'All time' : 'This ${_periods[_period]}',
               style: TextStyle(
                   color: accent,
                   fontSize: 12.5,
@@ -29920,7 +30027,7 @@ class _ClockPainter extends CustomPainter {
 // When you publish a release: bump kAppVersion here to the SAME number as the
 // release tag (tag v2.2.0  ->  kAppVersion '2.2.0').
 
-const String kAppVersion = '0.2.0';
+const String kAppVersion = '0.3.0';
 /// "Support my project" card at the very top of Settings.
 class SupportCard extends StatefulWidget {
   const SupportCard({super.key});
@@ -31776,7 +31883,7 @@ class SearchTopResult extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('TOP RESULT · ${kind.toUpperCase()}',
+                  Text('Top result · $kind',
                       style: TextStyle(
                           color: pal.accent,
                           fontSize: 11.5,
@@ -32796,7 +32903,7 @@ class _YtArtistScreenState extends State<YtArtistScreen> {
             ),
           ),
           const SizedBox(height: 22),
-          Text('ARTIST',
+          Text('Artist',
               style: TextStyle(
                   color: accent,
                   fontSize: 12,
@@ -33509,7 +33616,7 @@ class CustomAlbumArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final placeholder = CustomPaint(
+    final Widget placeholder = isDesktop ? const ColoredBox(color: Color(0xFF29292D), child: Center(child: Icon(Icons.music_note_outlined, color: Colors.white38))) : CustomPaint(
       painter: _ArtworkSymbolPainter(
         style: track.artStyle,
         colors: track.artColors,
@@ -34996,7 +35103,7 @@ class SignalPlayerView extends StatelessWidget {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          const Text('UP NEXT',
+                                          const Text('Up next',
                                               style: TextStyle(
                                                   color: kSigT2,
                                                   fontSize: 11,
@@ -35558,7 +35665,7 @@ class LocalCollectionScreen extends StatelessWidget {
         children: [
           const SignalBars(size: 14),
           const SizedBox(width: 6),
-          Text(artist ? 'ARTIST' : 'ALBUM',
+          Text(artist ? 'Artist' : 'ALBUM',
               style: TextStyle(
                   color: pal.accent,
                   fontSize: 11.5,
@@ -35901,7 +36008,7 @@ class DesktopPlayerBar extends StatelessWidget {
   Widget _bar(BuildContext context, MediaItem? item) {
     final pal = appState.palette;
     final tint = accent ?? pal.accent;
-    final glass = appState.liquidGlass;
+    final glass = false;
     // The song that's playing: the library entry if there is one, otherwise
     // what the player itself says (songs started from search, etc).
     TrackItem? t = audioHandler.currentTrack;
@@ -36022,7 +36129,7 @@ class DesktopPlayerBar extends StatelessWidget {
             IconButton.filledTonal(
               tooltip: 'Previous',
               style: IconButton.styleFrom(
-                  backgroundColor: Colors.white.withOpacity(0.08),
+                  backgroundColor: Colors.transparent,
                   foregroundColor: Colors.white),
               icon: const Icon(Icons.skip_previous_rounded),
               onPressed: audioHandler.skipToPrevious,
@@ -36031,21 +36138,19 @@ class DesktopPlayerBar extends StatelessWidget {
             Tooltip(
               message: playing ? 'Pause (Space)' : 'Play (Space)',
               child: Material(
-                color: tint,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(playing ? 18 : 28)),
+                color: Colors.white,
+                shape: const CircleBorder(),
                 child: InkWell(
-                  customBorder: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(playing ? 18 : 28)),
+                  customBorder: const CircleBorder(),
                   onTap: () =>
                       playing ? audioHandler.pause() : audioHandler.play(),
                   child: SizedBox(
-                    width: 56,
-                    height: 56,
+                    width: 40,
+                    height: 40,
                     child: Icon(
                         playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        color: pal.onAccent,
-                        size: 32),
+                        color: const Color(0xFF141416),
+                        size: 24),
                   ),
                 ),
               ),
@@ -36054,7 +36159,7 @@ class DesktopPlayerBar extends StatelessWidget {
             IconButton.filledTonal(
               tooltip: 'Next',
               style: IconButton.styleFrom(
-                  backgroundColor: Colors.white.withOpacity(0.08),
+                  backgroundColor: Colors.transparent,
                   foregroundColor: Colors.white),
               icon: const Icon(Icons.skip_next_rounded),
               onPressed: audioHandler.skipToNext,
@@ -36086,7 +36191,7 @@ class DesktopPlayerBar extends StatelessWidget {
                   color: Colors.white54,
                   fontSize: 11.5,
                   fontFeatures: [ui.FontFeature.tabularFigures()]),
-              showTimes: false,
+              showTimes: true,
               track: (v, dragging) => CustomPaint(
                   painter: bars
                       ? _PlusSeekPainter(v, dragging,
@@ -36155,16 +36260,10 @@ class DesktopPlayerBar extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-      child: LiquidGlassBox(
-        realBlur: true,
-        borderRadius: BorderRadius.circular(28),
-        fallbackColor: background ?? pal.surface,
-        padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8)),
-        ],
+      padding: EdgeInsets.zero,
+      child: Container(
+        decoration: BoxDecoration(color: background ?? pal.surface, border: const Border(top: BorderSide(color: Color(0xFF2B2B2E)))),
+        padding: const EdgeInsets.fromLTRB(12, 3, 12, 3),
         child: SizedBox(
           height: 84,
           child: Row(
@@ -36410,472 +36509,90 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
         },
       );
 
-  // ignore: unused_element
   Widget _body(BuildContext context, TrackItem t, Color seed) {
-    // Each player style gets its own wide look.
-    final ps = appState.playerStyle;
-    final signal = ps == 'signal';
-    final applePs = ps == 'apple';
-    final cs = AppPalette.scheme(seed);
-    final accent = signal
-        ? appState.palette.accent
-        : applePs
-            ? kAmTint
-            : cs.primary;
-    final onAccent = signal
-        ? appState.palette.onAccent
-        : applePs
-            ? Colors.white
-            : cs.onPrimary;
-    final artR = const {
-          'signal': 32.0,
-          'plus': 24.0,
-          'modern': 20.0,
-          'expressive': 48.0,
-          'apple': 12.0,
-          'simp': 18.0,
-          'jog': 999.0,
-        }[ps] ??
-        28.0;
-    final barsScrub = signal || ps == 'plus';
-    final thick = ps == 'expressive' || ps == 'modern' ? 8.0 : 4.0;
-    final centered = applePs || ps == 'modern' || ps == 'jog';
-    final blurBg = false;
-    final solidBg = const Color(0xFF10100F);
+    final accent = AppPalette.desktopStudio.accent;
     final liked = appState.isLiked(t.id);
-    final bars = _bars.putIfAbsent(t.id, () => _plusBars(t.id, 64));
-    TextStyle head(double size) => signal
-        ? sigHead(size)
-        : TextStyle(
-            color: Colors.white,
-            fontSize: size,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.02 * size,
-            height: 1.1);
-
-    Widget pill(IconData icon, String label, VoidCallback onTap,
-            {bool on = false}) =>
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: Material(
-            color: on ? accent.withOpacity(0.22) : Colors.white.withOpacity(0.07),
-            borderRadius: BorderRadius.circular(999),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 18, color: on ? accent : Colors.white),
-                    const SizedBox(width: 7),
-                    Text(label,
-                        style: TextStyle(
-                            color: on ? accent : Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-
-    final left = LayoutBuilder(builder: (context, c) {
-      final art = min(c.maxWidth - 80, c.maxHeight - 480).clamp(160.0, 560.0);
-      return Center(
-        child: SingleChildScrollView(
-        child: SizedBox(
-          width: max(art, 360.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: art,
-                  height: art,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(min(artR, art / 2)),
-                    boxShadow: [
-                      BoxShadow(
-                          color: seed.withOpacity(0.35),
-                          blurRadius: 60,
-                          offset: const Offset(0, 26)),
-                      const BoxShadow(
-                          color: Color(0x88000000),
-                          blurRadius: 30,
-                          offset: Offset(0, 12)),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(min(artR, art / 2)),
-                    child: CustomAlbumArtwork(track: t),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: centered
-                          ? CrossAxisAlignment.center
-                          : CrossAxisAlignment.start,
-                      children: [
-                        MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            onTap: () => goToAlbum(context, t),
-                            child: Text(t.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: head(30)),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            onTap: () => goToArtist(context, t),
-                            child: Text(t.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    color: accent,
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!centered) IconButton.filledTonal(
-                    iconSize: 26,
-                    tooltip: liked ? 'Unlike' : 'Like',
-                    style: IconButton.styleFrom(
-                      backgroundColor:
-                          liked ? accent : Colors.white.withOpacity(0.08),
-                      foregroundColor: liked ? onAccent : Colors.white,
-                      minimumSize: const Size(52, 52),
-                    ),
-                    onPressed: () => appState.toggleLike(t.id),
-                    icon: Icon(liked
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              PlayerSeek(
-                fallbackSeconds: t.durationSeconds,
-                height: barsScrub ? 32 : 26,
-                timeStyle: const TextStyle(
-                    color: Colors.white60,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: [ui.FontFeature.tabularFigures()]),
-                track: (v, dragging) => CustomPaint(
-                  painter: barsScrub
-                      ? _PlusSeekPainter(v, dragging, bars, accent)
-                      : _DeskSeekPainter(v, accent, dragging, thick),
-                ),
-              ),
-              const SizedBox(height: 10),
-              StreamBuilder<PlaybackState>(
-                stream: audioHandler.playbackState,
-                builder: (context, snap) {
-                  final st = snap.data;
-                  final playing = st?.playing ?? false;
-                  final shuffle = st?.shuffleMode == AudioServiceShuffleMode.all;
-                  final repeat = st?.repeatMode ?? AudioServiceRepeatMode.none;
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        iconSize: 26,
-                        tooltip: 'Shuffle',
-                        icon: Icon(Icons.shuffle_rounded,
-                            color: shuffle ? accent : Colors.white60),
-                        onPressed: () => audioHandler.setShuffleMode(shuffle
-                            ? AudioServiceShuffleMode.none
-                            : AudioServiceShuffleMode.all),
-                      ),
-                      IconButton.filledTonal(
-                        iconSize: 34,
-                        tooltip: 'Previous',
-                        style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withOpacity(0.08),
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(64, 64)),
-                        icon: const Icon(Icons.skip_previous_rounded),
-                        onPressed: audioHandler.skipToPrevious,
-                      ),
-                      Tooltip(
-                        message: playing ? 'Pause (Space)' : 'Play (Space)',
-                        child: Material(
-                          color: applePs ? Colors.transparent : accent,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                  _playRadius(ps, playing))),
-                          child: InkWell(
-                            customBorder: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                    _playRadius(ps, playing))),
-                            onTap: () => playing
-                                ? audioHandler.pause()
-                                : audioHandler.play(),
-                            child: SizedBox(
-                              width: ps == 'expressive' ? 132 : 88,
-                              height: 88,
-                              child: Icon(
-                                  playing
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
-                                  color: onAccent,
-                                  size: 48),
-                            ),
-                          ),
-                        ),
-                      ),
-                      IconButton.filledTonal(
-                        iconSize: 34,
-                        tooltip: 'Next',
-                        style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withOpacity(0.08),
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(64, 64)),
-                        icon: const Icon(Icons.skip_next_rounded),
-                        onPressed: audioHandler.skipToNext,
-                      ),
-                      IconButton(
-                        iconSize: 26,
-                        tooltip: 'Repeat',
-                        icon: Icon(
-                            repeat == AudioServiceRepeatMode.one
-                                ? Icons.repeat_one_rounded
-                                : Icons.repeat_rounded,
-                            color: repeat == AudioServiceRepeatMode.none
-                                ? Colors.white60
-                                : accent),
-                        onPressed: () =>
-                            audioHandler.setRepeatMode(_nextRepeat(repeat)),
-                      ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 14),
-              // Volume (AlexLMP's own, like the player bar's).
-              StreamBuilder<double>(
-                stream: audioHandler.player.volumeStream,
-                initialData: audioHandler.player.volume,
-                builder: (context, snap) {
-                  final v = (snap.data ?? 1).clamp(0.0, 1.0).toDouble();
-                  return Row(
-                    children: [
-                      IconButton(
-                        tooltip: v == 0 ? 'Unmute' : 'Mute',
-                        icon: Icon(
-                            v == 0
-                                ? Icons.volume_off_rounded
-                                : v < 0.5
-                                    ? Icons.volume_down_rounded
-                                    : Icons.volume_up_rounded,
-                            color: Colors.white70),
-                        onPressed: () {
-                          if (v == 0) {
-                            audioHandler.player.setVolume(_lastVolume);
-                          } else {
-                            _lastVolume = v;
-                            audioHandler.player.setVolume(0);
-                          }
-                        },
-                      ),
-                      Expanded(
-                        child: SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            trackHeight: 6,
-                            thumbShape:
-                                const RoundSliderThumbShape(enabledThumbRadius: 8),
-                            overlayShape: SliderComponentShape.noOverlay,
-                          ),
-                          child: Slider(
-                            value: v,
-                            activeColor: accent,
-                            inactiveColor: Colors.white24,
-                            onChanged: (x) => audioHandler.player.setVolume(x),
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 44,
-                        child: Text('${(v * 100).round()}%',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                                color: Colors.white60,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: [ui.FontFeature.tabularFigures()])),
-                      ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                runSpacing: 8,
-                children: [
-                  pill(Icons.graphic_eq_rounded, 'Sound',
-                      () => showPlaybackSheet(context), on: soundModified),
-                  ValueListenableBuilder<String?>(
-                    valueListenable: audioHandler.sleepLabel,
-                    builder: (_, label, __) => pill(Icons.bedtime_outlined,
-                        label ?? 'Sleep', () => showSleepTimerSheet(context),
-                        on: label != null),
-                  ),
-                  pill(Icons.playlist_add_rounded, 'Add to playlist',
-                      () => t.isYouTube
-                          ? showYtAddToPlaylist(context, t)
-                          : showAddToPlaylistSheet(context, t)),
-                  pill(Icons.ios_share_rounded, 'Share', () => shareTrack(t)),
-                  if (centered)
-                    pill(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        liked ? 'Liked' : 'Like', () => appState.toggleLike(t.id),
-                        on: liked),
-                ],
-              ),
-            ],
-          ),
-        ),
-        ),
-      );
-    });
-
-    final right = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(_panel == 0 ? 'Lyrics' : 'Up next', style: head(30)),
-        const SizedBox(height: 8),
-        Expanded(
-          child: Theme(
-            data: Theme.of(context).copyWith(colorScheme: cs),
-            child: _panel == 0
-                ? LyricsScreen(key: ValueKey('ly${t.id}'), track: t, embedded: true)
-                : const QueueScreen(embedded: true),
-          ),
-        ),
-      ],
+    Widget controls() => StreamBuilder<PlaybackState>(
+      stream: audioHandler.playbackState,
+      initialData: audioHandler.playbackState.value,
+      builder: (context, snap) {
+        final st = snap.data;
+        final playing = st?.playing ?? false;
+        final shuffled = st?.shuffleMode == AudioServiceShuffleMode.all;
+        final repeat = st?.repeatMode ?? AudioServiceRepeatMode.none;
+        return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          IconButton(tooltip:'Shuffle', icon: Icon(Icons.shuffle_rounded, color: shuffled ? accent : Colors.white60),
+            onPressed: () => audioHandler.setShuffleMode(shuffled ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all)),
+          IconButton(tooltip:'Previous', icon: const Icon(Icons.skip_previous_rounded), iconSize: 28, onPressed: audioHandler.skipToPrevious),
+          Material(color: Colors.white, shape: const CircleBorder(), child: InkWell(customBorder: const CircleBorder(),
+            onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
+            child: SizedBox(width: 60, height: 60, child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: const Color(0xFF141416), size: 34)))),
+          IconButton(tooltip:'Next', icon: const Icon(Icons.skip_next_rounded), iconSize: 28, onPressed: audioHandler.skipToNext),
+          IconButton(tooltip:'Repeat', icon: Icon(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+            color: repeat == AudioServiceRepeatMode.none ? Colors.white60 : accent), onPressed: () => audioHandler.setRepeatMode(_nextRepeat(repeat))),
+        ]);
+      });
+    Widget left(double maxArt) => SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Center(child: ClipRRect(borderRadius: BorderRadius.circular(9), child: SizedBox(width: maxArt, height: maxArt, child: CustomAlbumArtwork(track: t)))),
+        const SizedBox(height: 20),
+        Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            InkWell(onTap: () => goToAlbum(context, t), child: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.6))),
+            const SizedBox(height: 5),
+            InkWell(onTap: () => goToArtist(context, t), child: Text('${t.artist}${t.album.isEmpty ? "" : " · ${t.album}"}',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 14))),
+          ])),
+          IconButton(tooltip: liked ? 'Unlike' : 'Like', onPressed: () => appState.toggleLike(t.id),
+            icon: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: liked ? accent : Colors.white70)),
+        ]),
+        const SizedBox(height: 12),
+        PlayerSeek(fallbackSeconds: t.durationSeconds, height: 22,
+          timeStyle: const TextStyle(color: Colors.white54, fontSize: 12, fontFeatures: [ui.FontFeature.tabularFigures()]),
+          track: (v, dragging) => CustomPaint(painter: _DeskSeekPainter(v, accent, dragging, 4))),
+        const SizedBox(height: 8), controls(),
+        Center(child: SizedBox(width: 230, child: _volumeRow(context, accent))),
+        Wrap(spacing: 8, children: [
+          TextButton.icon(onPressed: () => showPlaybackSheet(context), icon: const Icon(Icons.graphic_eq_rounded), label: const Text('Sound')),
+          TextButton.icon(onPressed: () => showSleepTimerSheet(context), icon: const Icon(Icons.bedtime_outlined), label: const Text('Sleep timer')),
+          TextButton.icon(onPressed: () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t), icon: const Icon(Icons.playlist_add_rounded), label: const Text('Add to playlist')),
+          TextButton.icon(onPressed: () => shareTrack(t), icon: const Icon(Icons.ios_share_rounded), label: const Text('Share')),
+        ]),
+      ]),
     );
-
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (blurBg)
-            PrestigeBackdrop(track: t, dim: applePs ? 0.35 : 0.5, animate: false)
-          else
-            DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(solidBg, seed, 0.24)!, solidBg, Colors.black]))),
-          if (blurBg) DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color.lerp(Colors.black, seed, 0.25)!.withOpacity(0.55),
-                  Colors.black.withOpacity(0.78),
-                ],
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Column(
-              children: [
-                // One bar across the top.
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 20, 0),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Close (Esc)',
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                            color: Colors.white, size: 32),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SignalBars(size: 15, color: accent),
-                            const SizedBox(width: 8),
-                            Text(
-                                liked
-                                    ? 'Playing from Your likes'
-                                    : t.isYouTube
-                                        ? 'Playing from YouTube Music'
-                                        : 'Playing from this computer',
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-                      SegmentedButton<int>(
-                        style: SegmentedButton.styleFrom(
-                          selectedBackgroundColor: accent,
-                          selectedForegroundColor: onAccent,
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white24),
-                        ),
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(
-                              value: 0,
-                              icon: Icon(Icons.lyrics_outlined),
-                              label: Text('Lyrics')),
-                          ButtonSegment(
-                              value: 1,
-                              icon: Icon(Icons.queue_music_rounded),
-                              label: Text('Up next')),
-                        ],
-                        selected: {_panel},
-                        onSelectionChanged: (v) =>
-                            setState(() => _panel = v.first),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(40, 12, 40, 28),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(flex: 5, child: left),
-                        const SizedBox(width: 48),
-                        Expanded(flex: 6, child: right),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    Widget right() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text(_panel == 0 ? 'Lyrics' : 'Up next', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
+        TextButton(onPressed: () => setState(() => _panel = 1), child: Text('Queue', style: TextStyle(color: _panel == 1 ? accent : Colors.white60))),
+        TextButton(onPressed: () => setState(() => _panel = 0), child: Text('Lyrics', style: TextStyle(color: _panel == 0 ? accent : Colors.white60))),
+        if (_panel == 1) IconButton(tooltip:'Manage queue', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueueScreen())), icon: const Icon(Icons.edit_outlined)),
+      ]),
+      const SizedBox(height: 12),
+      Expanded(child: _panel == 0
+        ? LyricsScreen(key: ValueKey(t.id), track: t, embedded: true)
+        : DeskUpNextList(accent: accent)),
+    ]);
+    return Scaffold(backgroundColor: const Color(0xFF141416), body: SafeArea(
+      child: Padding(padding: const EdgeInsets.fromLTRB(30, 18, 30, 18), child: Column(children: [
+        Row(children: [
+          const Expanded(child: Text('Now playing', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700))),
+          OutlinedButton.icon(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded), label: const Text('Back to library')),
+        ]),
+        const SizedBox(height: 18),
+        Expanded(child: LayoutBuilder(builder: (context, c) {
+          final wide = c.maxWidth >= 680;
+          final art = min(440.0, min(wide ? c.maxWidth * .43 : c.maxWidth - 24, max(160.0, c.maxHeight - 260))).clamp(120.0, 440.0).toDouble();
+          if (!wide) return Column(children: [
+            Expanded(flex: 3, child: left(art)), const Divider(), Expanded(flex: 2, child: right()),
+          ]);
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 5, child: left(art)), const SizedBox(width: 36), Expanded(flex: 4, child: right()),
+          ]);
+        })),
+      ])),
+    ));
   }
 }
 
@@ -37572,7 +37289,7 @@ Widget deskPlaylistPane(BuildContext context, Playlist pl, List<TrackItem> track
       ),
     ),
     const SizedBox(height: 22),
-    Text('PLAYLIST',
+    Text('Playlist',
         style: TextStyle(
             color: pal.accent,
             fontSize: 12,
