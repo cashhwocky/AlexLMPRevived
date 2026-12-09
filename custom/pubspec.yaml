@@ -1,7 +1,7 @@
 name: alex_lmp
 description: bitLMP Material You Music Player
 publish_to: 'none'
-version: 2.7.0+16
+version: 2.7.1+17
 
 environment:
   sdk: '>=3.2.0 <4.0.0'

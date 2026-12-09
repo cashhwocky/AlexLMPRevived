@@ -5171,18 +5171,23 @@ class _SpHomePageState extends State<SpHomePage> {
   Widget build(BuildContext context) {
     final cs = context.cs;
     return ListenableBuilder(
-      listenable: Listenable.merge([appState, ytAccount, LibraryStore.revision]),
+      listenable: Listenable.merge([appState, ytAccount, LibraryStore.revision, Tidal.status]),
       builder: (context, _) {
         final yt = appState.homeMode == 'youtube';
+        final tidalOnly = spTidalFirst();
         return FutureBuilder<List<YtShelf>>(
-          future: yt ? _feed : null,
-          initialData: yt ? YouTubeMusic.cachedHomeFeed() : null,
+          future: yt && !tidalOnly ? _feed : null,
+          initialData: yt && !tidalOnly ? YouTubeMusic.cachedHomeFeed() : null,
           builder: (context, snap) {
             if (snap.hasError) xpLastFeedError = xpErrorText(snap.error);
             final shelves = snap.data ?? const <YtShelf>[];
             return RefreshIndicator(
               color: cs.primary,
               onRefresh: () async {
+                if (tidalOnly) {
+                  await Tidal.refresh();
+                  return;
+                }
                 setState(() => _feed = YouTubeMusic.homeFeed(refresh: true));
                 try {
                   await _feed;
@@ -5209,7 +5214,9 @@ class _SpHomePageState extends State<SpHomePage> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  if (yt) Padding(padding: const EdgeInsets.only(top: 14), child: spAccountBanner(context)),
+                  if (yt && !tidalOnly) Padding(padding: const EdgeInsets.only(top: 14), child: spAccountBanner(context)),
+                  if (yt && tidalOnly) Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                    child: OutlinedButton.icon(onPressed: () => spOpenSearch(context), icon: const Icon(Icons.search_rounded), label: const Text('Explore Tidal'))),
                   ..._recent(context),
                   ValueListenableBuilder<TidalStatus>(
                     valueListenable: Tidal.status,
@@ -5224,7 +5231,8 @@ class _SpHomePageState extends State<SpHomePage> {
                       ], onViewAll: () => tidalOpen(context, 'favorites:', 'TIDAL favorites'));
                     },
                   ),
-                  if (yt) ..._yt(context, shelves, snap.connectionState == ConnectionState.waiting) else ..._local(context),
+                  if (yt && !tidalOnly) ..._yt(context, shelves, snap.connectionState == ConnectionState.waiting)
+                  else if (!yt) ..._local(context),
                 ],
               ),
             );

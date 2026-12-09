@@ -627,6 +627,13 @@ class _RevivedSetupScreenState extends State<RevivedSetupScreen> {
   bool _signingIn = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Restore an existing provider session before the sign-in step opens.
+    unawaited(Tidal.init());
+  }
+
+  @override
   void dispose() {
     _pageCtrl.dispose();
     super.dispose();
@@ -659,14 +666,19 @@ class _RevivedSetupScreenState extends State<RevivedSetupScreen> {
     setState(() => _signingIn = true);
     try {
       await YouTubeMusic.signIn();
-    } catch (_) {}
-    if (mounted) setState(() => _signingIn = false);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('YouTube Music sign-in failed. Please try again.')));
+    } finally {
+      if (mounted) setState(() => _signingIn = false);
+    }
   }
 
   void _finish() {
     HapticFeedback.mediumImpact();
+    appState.setStr('home_mode',
+        ytAccount.value.signedIn || Tidal.status.value.signedIn ? 'youtube' : 'local');
     appState.setB('setup_done', true);
-    appState.setStr('home_mode', 'youtube');
     Navigator.of(context).pushReplacement(_revivedRoute(const AlexLmpRoot()));
   }
 
