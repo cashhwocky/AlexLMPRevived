@@ -1,7 +1,7 @@
 name: alex_lmp_revived_desktop
 description: AlexLMP Material You Music Player
 publish_to: 'none'
-version: 0.3.0+1
+version: 0.3.1+1
 
 environment:
   sdk: '>=3.2.0 <4.0.0'

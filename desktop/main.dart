@@ -4246,7 +4246,7 @@ void openPlayerAfterPlay(BuildContext context) {
   openPlayer(context);
 }
 
-void openPlayer(BuildContext context, {int panel = 1}) {
+void openPlayer(BuildContext context, {int panel = -1}) {
   if (audioHandler.tracks.isEmpty) {
     showAddMusicSheet(context);
     return;
@@ -30027,7 +30027,7 @@ class _ClockPainter extends CustomPainter {
 // When you publish a release: bump kAppVersion here to the SAME number as the
 // release tag (tag v2.2.0  ->  kAppVersion '2.2.0').
 
-const String kAppVersion = '0.3.0';
+const String kAppVersion = '0.3.1';
 /// "Support my project" card at the very top of Settings.
 class SupportCard extends StatefulWidget {
   const SupportCard({super.key});
@@ -36290,7 +36290,7 @@ class DesktopPlayerBar extends StatelessWidget {
 /// song's artwork; the Signal player style keeps its own look.
 class DesktopNowPlaying extends StatefulWidget {
   final int panel;
-  const DesktopNowPlaying({super.key, this.panel = 0});
+  const DesktopNowPlaying({super.key, this.panel = -1});
 
   @override
   State<DesktopNowPlaying> createState() => _DesktopNowPlayingState();
@@ -36526,73 +36526,87 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
           IconButton(tooltip:'Previous', icon: const Icon(Icons.skip_previous_rounded), iconSize: 28, onPressed: audioHandler.skipToPrevious),
           Material(color: Colors.white, shape: const CircleBorder(), child: InkWell(customBorder: const CircleBorder(),
             onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
-            child: SizedBox(width: 60, height: 60, child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: const Color(0xFF141416), size: 34)))),
+            child: SizedBox(width: 72, height: 72, child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: const Color(0xFF141416), size: 34)))),
           IconButton(tooltip:'Next', icon: const Icon(Icons.skip_next_rounded), iconSize: 28, onPressed: audioHandler.skipToNext),
           IconButton(tooltip:'Repeat', icon: Icon(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
             color: repeat == AudioServiceRepeatMode.none ? Colors.white60 : accent), onPressed: () => audioHandler.setRepeatMode(_nextRepeat(repeat))),
         ]);
       });
-    Widget left(double maxArt) => SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Center(child: ClipRRect(borderRadius: BorderRadius.circular(9), child: SizedBox(width: maxArt, height: maxArt, child: CustomAlbumArtwork(track: t)))),
-        const SizedBox(height: 20),
-        Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            InkWell(onTap: () => goToAlbum(context, t), child: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.6))),
-            const SizedBox(height: 5),
-            InkWell(onTap: () => goToArtist(context, t), child: Text('${t.artist}${t.album.isEmpty ? "" : " · ${t.album}"}',
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 14))),
-          ])),
-          IconButton(tooltip: liked ? 'Unlike' : 'Like', onPressed: () => appState.toggleLike(t.id),
-            icon: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: liked ? accent : Colors.white70)),
-        ]),
-        const SizedBox(height: 12),
-        PlayerSeek(fallbackSeconds: t.durationSeconds, height: 22,
-          timeStyle: const TextStyle(color: Colors.white54, fontSize: 12, fontFeatures: [ui.FontFeature.tabularFigures()]),
-          track: (v, dragging) => CustomPaint(painter: _DeskSeekPainter(v, accent, dragging, 4))),
-        const SizedBox(height: 8), controls(),
-        Center(child: SizedBox(width: 230, child: _volumeRow(context, accent))),
-        Wrap(spacing: 8, children: [
-          TextButton.icon(onPressed: () => showPlaybackSheet(context), icon: const Icon(Icons.graphic_eq_rounded), label: const Text('Sound')),
-          TextButton.icon(onPressed: () => showSleepTimerSheet(context), icon: const Icon(Icons.bedtime_outlined), label: const Text('Sleep timer')),
-          TextButton.icon(onPressed: () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t), icon: const Icon(Icons.playlist_add_rounded), label: const Text('Add to playlist')),
-          TextButton.icon(onPressed: () => shareTrack(t), icon: const Icon(Icons.ios_share_rounded), label: const Text('Share')),
-        ]),
+    Widget artwork(double size) => Center(
+      child: ClipRRect(borderRadius: BorderRadius.circular(10),
+        child: SizedBox(width: size, height: size, child: CustomAlbumArtwork(track: t))));
+    Widget metadata(double fontSize) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(t.title, maxLines: 3, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.08)),
+          const SizedBox(height: 14),
+          Text(t.artist, maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white70, fontSize: 19)),
+          if (t.album.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4),
+            child: Text(t.album, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white54, fontSize: 14))),
+        ])),
+        IconButton(tooltip: liked ? 'Unlike' : 'Like', onPressed: () => appState.toggleLike(t.id),
+          icon: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: liked ? accent : Colors.white70)),
       ]),
-    );
-    Widget right() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(child: Text(_panel == 0 ? 'Lyrics' : 'Up next', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
-        TextButton(onPressed: () => setState(() => _panel = 1), child: Text('Queue', style: TextStyle(color: _panel == 1 ? accent : Colors.white60))),
-        TextButton(onPressed: () => setState(() => _panel = 0), child: Text('Lyrics', style: TextStyle(color: _panel == 0 ? accent : Colors.white60))),
-        if (_panel == 1) IconButton(tooltip:'Manage queue', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueueScreen())), icon: const Icon(Icons.edit_outlined)),
-      ]),
-      const SizedBox(height: 12),
-      Expanded(child: _panel == 0
-        ? LyricsScreen(key: ValueKey(t.id), track: t, embedded: true)
-        : DeskUpNextList(accent: accent)),
+      const SizedBox(height: 26),
+      PlayerSeek(fallbackSeconds: t.durationSeconds, height: 22,
+        timeStyle: const TextStyle(color: Colors.white54, fontSize: 12, fontFeatures: [ui.FontFeature.tabularFigures()]),
+        track: (v, dragging) => CustomPaint(painter: _DeskSeekPainter(v, accent, dragging, 4))),
+      const SizedBox(height: 20), controls(),
+      const SizedBox(height: 22), _volumeRow(context, accent),
     ]);
-    return Scaffold(backgroundColor: const Color(0xFF141416), body: SafeArea(
-      child: Padding(padding: const EdgeInsets.fromLTRB(30, 18, 30, 18), child: Column(children: [
-        Row(children: [
-          const Expanded(child: Text('Now playing', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700))),
-          OutlinedButton.icon(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded), label: const Text('Back to library')),
-        ]),
-        const SizedBox(height: 18),
-        Expanded(child: LayoutBuilder(builder: (context, c) {
-          final wide = c.maxWidth >= 680;
-          final art = min(440.0, min(wide ? c.maxWidth * .43 : c.maxWidth - 24, max(160.0, c.maxHeight - 260))).clamp(120.0, 440.0).toDouble();
-          if (!wide) return Column(children: [
-            Expanded(flex: 3, child: left(art)), const Divider(), Expanded(flex: 2, child: right()),
-          ]);
-          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 5, child: left(art)), const SizedBox(width: 36), Expanded(flex: 4, child: right()),
-          ]);
-        })),
-      ])),
-    ));
+    void togglePanel(int next) => setState(() => _panel = _panel == next ? -1 : next);
+    Widget drawer() => Material(
+      color: const Color(0xFF1B1B1F),
+      child: Container(decoration: const BoxDecoration(border: Border(left: BorderSide(color: Color(0xFF333338)))),
+        padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(_panel == 0 ? 'Lyrics' : 'Up next', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700))),
+            if (_panel == 1) IconButton(tooltip: 'Manage queue', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueueScreen())), icon: const Icon(Icons.edit_outlined)),
+            IconButton(tooltip: 'Close panel', onPressed: () => setState(() => _panel = -1), icon: const Icon(Icons.close_rounded)),
+          ]),
+          const SizedBox(height: 12),
+          Expanded(child: _panel == 0 ? LyricsScreen(key: ValueKey(t.id), track: t, embedded: true) : DeskUpNextList(accent: accent)),
+        ])),
+    );
+    return Scaffold(backgroundColor: const Color(0xFF141416), body: SafeArea(child: Column(children: [
+      Container(height: 72, decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF2B2B2E)))),
+        padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [
+          TextButton.icon(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.chevron_left_rounded), label: const Text('Back to library')),
+          const Expanded(child: Text('Now playing', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+          IconButton(tooltip: 'Queue', onPressed: () => togglePanel(1), icon: Icon(Icons.queue_music_rounded, color: _panel == 1 ? accent : Colors.white70)),
+          IconButton(tooltip: 'Lyrics', onPressed: () => togglePanel(0), icon: Icon(Icons.lyrics_outlined, color: _panel == 0 ? accent : Colors.white70)),
+        ])),
+      Expanded(child: LayoutBuilder(builder: (context, c) {
+        final wide = c.maxWidth >= 760;
+        final pad = wide ? (c.maxWidth * .055).clamp(32.0, 86.0).toDouble() : 24.0;
+        final gap = wide ? (c.maxWidth * .07).clamp(36.0, 105.0).toDouble() : 24.0;
+        final art = min(590.0, wide ? min((c.maxWidth - pad * 2 - gap) * .52, c.maxHeight - 48) : min(c.maxWidth - pad * 2, 340.0)).clamp(100.0, 590.0).toDouble();
+        return Stack(children: [
+          Positioned.fill(child: Padding(padding: EdgeInsets.symmetric(horizontal: pad, vertical: 24), child: wide
+            ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Expanded(flex: 52, child: artwork(art)), SizedBox(width: gap),
+                Expanded(flex: 48, child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 530),
+                  child: SingleChildScrollView(child: metadata((c.maxWidth * .04).clamp(34.0, 57.0).toDouble()))))),
+              ])
+            : SingleChildScrollView(child: Column(children: [
+                artwork(art), const SizedBox(height: 24), metadata(32),
+              ])))),
+          if (_panel >= 0) Positioned(top: 0, bottom: 0, right: 0, width: min(400.0, c.maxWidth), child: drawer()),
+        ]);
+      })),
+      Container(decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFF2B2B2E)))),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6), child: Row(children: [
+          Expanded(child: Text(t.isYouTube ? 'Playing from YouTube Music' : 'Playing from this computer', maxLines: 1,
+            overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white54))),
+          IconButton(tooltip: 'Sound', onPressed: () => showPlaybackSheet(context), icon: const Icon(Icons.graphic_eq_rounded)),
+          IconButton(tooltip: 'Sleep timer', onPressed: () => showSleepTimerSheet(context), icon: const Icon(Icons.bedtime_outlined)),
+          IconButton(tooltip: 'Add to playlist', onPressed: () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t), icon: const Icon(Icons.playlist_add_rounded)),
+          IconButton(tooltip: 'Share', onPressed: () => shareTrack(t), icon: const Icon(Icons.ios_share_rounded)),
+        ])),
+    ])));
   }
 }
 
