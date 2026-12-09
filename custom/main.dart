@@ -18,9 +18,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'alex_account.dart';
-import 'alex_cloud.dart';
-import 'alex_music.dart';
 import 'ai_features.dart';
 import 'ai_music_chat.dart';
 import 'tab_dock.dart';
@@ -118,16 +115,9 @@ Future<void> main() async {
   } catch (_) {}
 
   // Listening stats (counted on the phone only).
-  final statsReady = ListenStats.i.start();
+  unawaited(ListenStats.i.start());
 
   runApp(const AlexLmpApp());
-  unawaited(statsReady.then((_) async {
-    AlexCloudBackup.instance.initialize(
-      capture: captureAlexLibrary,
-      restore: restoreAlexLibrary,
-    );
-    await AlexAccount.instance.initialize();
-  }));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -357,138 +347,6 @@ class AppPalette {
 
   static AppPalette byName(String name) =>
       all.firstWhere((p) => p.name == name, orElse: () => classicBlue);
-}
-
-bool _cloudTrackId(String id) => RegExp(r'^(yt_|td_|ax_)[A-Za-z0-9_-]+$').hasMatch(id);
-
-// Only portable song references. No paths, provider tokens, or audio.
-Map<String, dynamic> captureAlexLibrary() {
-  final ids = {...appState.liked, ...appState._ytLiked}
-      .where(_cloudTrackId).toList()..sort();
-  final saved = <String, dynamic>{};
-  for (final id in {...ids, ...appState.recent,
-    ...appState.playlists.expand((p) => p.trackIds)}) {
-    if (!_cloudTrackId(id) || !id.startsWith('yt_')) continue;
-    final track = audioHandler.trackById(id);
-    final raw = appState._ytSaved[id] ?? track?.toYtJson();
-    if (raw == null) continue;
-    saved[id] = {
-      'videoId': id.substring(3),
-      'title': raw['title'], 'artist': raw['artist'], 'album': raw['album'],
-      'durationSeconds': raw['durationSeconds'],
-    };
-  }
-  final stats = ListenStats.i;
-  Map<String, dynamic> filtered(Map<String, Map<String, int>> data) => {
-    for (final e in data.entries)
-      e.key: {for (final x in e.value.entries)
-        if (_cloudTrackId(x.key)) x.key: x.value},
-  }..removeWhere((_, value) => (value as Map).isEmpty);
-  return {
-    'schema': 1,
-    'liked': ids,
-    'playlists': [for (final p in appState.playlists) {
-      'id': p.id, 'name': p.name,
-      'tracks': p.trackIds.where(_cloudTrackId).toList(),
-    }],
-    'recent': appState.recent.where(_cloudTrackId).toList(),
-    'yt_tracks': saved,
-    'days': filtered(stats.days),
-    'plays': filtered(stats.plays),
-    'meta': {
-      for (final e in stats.meta.entries)
-        if (_cloudTrackId(e.key)) e.key: {
-          't': e.value['t'], 'a': e.value['a'], 'al': e.value['al'],
-          if (e.key.startsWith('yt_')) 'v': e.key.substring(3),
-        },
-    },
-  };
-}
-
-Future<void> restoreAlexLibrary(Map<String, dynamic> payload) async {
-  if (payload['schema'] != 1) throw const FormatException('Unknown backup schema');
-  List<String> ids(dynamic value) =>
-      List<String>.from(value as List).where(_cloudTrackId).toSet().toList();
-  final likes = ids(payload['liked']);
-  final recent = ids(payload['recent']);
-  final incoming = <Playlist>[
-    for (final raw in payload['playlists'] as List)
-      Playlist(id: raw['id'] as String, name: raw['name'] as String,
-        trackIds: ids(raw['tracks'])),
-  ];
-  final saved = <String, Map<String, dynamic>>{};
-  (payload['yt_tracks'] as Map).forEach((key, value) {
-    final id = key as String;
-    if (!id.startsWith('yt_') || !_cloudTrackId(id)) return;
-    final v = Map<String, dynamic>.from(value as Map);
-    saved[id] = {
-      'videoId': id.substring(3), 'title': v['title'] as String?,
-      'artist': v['artist'] as String?, 'album': v['album'] as String?,
-      'durationSeconds': (v['durationSeconds'] as num?)?.toInt() ?? 0,
-    };
-  });
-  Map<String, Map<String, int>> decodeCounts(dynamic raw) => {
-    for (final day in (raw as Map).entries)
-      day.key as String: {
-        for (final e in (day.value as Map).entries)
-          if (_cloudTrackId(e.key as String) && (e.value as num) >= 0)
-            e.key as String: (e.value as num).toInt(),
-      },
-  };
-  final days = decodeCounts(payload['days']);
-  final plays = decodeCounts(payload['plays']);
-  final meta = <String, Map<String, dynamic>>{};
-  (payload['meta'] as Map).forEach((key, value) {
-    final id = key as String;
-    if (!_cloudTrackId(id)) return;
-    final v = Map<String, dynamic>.from(value as Map);
-    meta[id] = {
-      't': v['t'] as String?, 'a': v['a'] as String?, 'al': v['al'] as String?,
-      if (id.startsWith('yt_')) 'v': id.substring(3),
-    };
-  });
-
-  // Validate entire backup before touching the device. Keep local-only tracks.
-  final current = {for (final p in appState.playlists) p.id: p};
-  final restored = <Playlist>[];
-  for (final p in incoming) {
-    final old = current.remove(p.id);
-    restored.add(Playlist(id: p.id, name: p.name, cover: old?.cover,
-      trackIds: {...p.trackIds, ...?old?.trackIds.where((id) => !_cloudTrackId(id))}.toList()));
-  }
-  for (final p in current.values) {
-    final local = p.trackIds.where((id) => !_cloudTrackId(id)).toList();
-    if (local.isNotEmpty) restored.add(Playlist(id: p.id, name: p.name, cover: p.cover, trackIds: local));
-  }
-  appState.liked.removeWhere(_cloudTrackId);
-  appState.liked.addAll(likes);
-  appState._ytLiked.removeWhere(_cloudTrackId);
-  appState.playlists..clear()..addAll(restored);
-  appState.recent.removeWhere(_cloudTrackId);
-  appState.recent.insertAll(0, recent);
-  if (appState.recent.length > 60) appState.recent.removeRange(60, appState.recent.length);
-  appState._ytSaved.addAll(saved);
-  final prefs = appState._prefs!;
-  await prefs.setStringList('liked_ids', appState.liked.toList());
-  await prefs.setStringList('yt_liked_ids', appState._ytLiked.toList());
-  await prefs.setStringList('recent_ids', appState.recent);
-  await prefs.setString('playlists', jsonEncode(restored.map((p) => p.toJson()).toList()));
-  await prefs.setString('yt_tracks', jsonEncode(appState._ytSaved));
-  audioHandler.restoreTracks(appState.savedYouTubeTracks());
-  appState.refresh();
-
-  final stats = ListenStats.i;
-  void replaceStreaming(Map<String, Map<String, int>> target, Map<String, Map<String, int>> source) {
-    for (final day in target.values) { day.removeWhere((id, _) => _cloudTrackId(id)); }
-    target.removeWhere((_, value) => value.isEmpty);
-    source.forEach((day, value) => target.putIfAbsent(day, () => {}).addAll(value));
-  }
-  replaceStreaming(stats.days, days);
-  replaceStreaming(stats.plays, plays);
-  stats.meta.removeWhere((id, _) => _cloudTrackId(id));
-  stats.meta.addAll(meta);
-  stats._dirty = true;
-  await stats.save();
 }
 
 class Playlist {
@@ -1202,8 +1060,7 @@ class TrackItem {
 
   bool get isYouTube => ytVideoId != null;
   bool get isTidal => source.startsWith('tidal:');
-  bool get isAlexMusic => id.startsWith('ax_') && Uri.tryParse(source)?.scheme == 'https';
-  bool get isLocal => !isYouTube && !isTidal && !isAlexMusic;
+  bool get isLocal => !isYouTube && !isTidal;
 
   Map<String, dynamic> toYtJson() => {
         'videoId': ytVideoId,
@@ -1240,7 +1097,6 @@ class TrackItem {
         }
       } catch (_) {}
     }
-    if (isAlexMusic) return Uri.parse(source);
     return source.startsWith('content://')
         ? Uri.parse(source)
         : Uri.file(source);
@@ -1639,10 +1495,6 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
       if (t.isYouTube) {
         await _setYouTubeSource(t, seq, before: fadeOut);
         if (seq != _loadSeq) return;
-      } else if (t.isAlexMusic) {
-        if (fadeOut != null) await fadeOut;
-        if (seq != _loadSeq) return;
-        await player.setAudioSource(AudioSource.uri(t.playbackUri, tag: t.id));
       } else if (t.isTidal) {
         Tidal.remember(t);
         final url = await Tidal.streamUrl(t);
@@ -1688,7 +1540,6 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
         _switching = false;
         _publishState();
       }
-      if (t.isAlexMusic && play) appNotice.value = 'Could not load this AlexLMP Music track.';
       if (t.isYouTube && play) {
         final detail = e is PlatformException ? (e.message ?? e.code) : '$e';
         if (detail.contains('AgeRestrictedContentException') ||
@@ -2812,7 +2663,7 @@ Future<void> scanDeviceAudio() async {
     }
     final imported = audioHandler.tracks
         .where((t) =>
-            (t.id.startsWith('local_') || t.id.startsWith('yt_') || t.isAlexMusic) &&
+            (t.id.startsWith('local_') || t.id.startsWith('yt_')) &&
             !appState.isDeleted(t.id, t.filePath ?? t.source))
         .toList();
     final localImported = imported.where((t) => !t.isYouTube).toList();
@@ -4790,7 +4641,6 @@ class _AlexLmpRootState extends State<AlexLmpRoot> {
         final bottomInset = MediaQuery.of(context).padding.bottom;
         _dockOverlay = true;
 
-        if (appState.b('alex_music_home')) return const AlexMusicScreen();
         if (true) {
           return SpShell(aiChatBuilder: _aiPageStd);
         }
@@ -17222,9 +17072,6 @@ class SettingsScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 48),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    const AlexAccountTile(),
-                    const AlexMusicTile(),
-                    const SizedBox(height: 12),
                     const SupportCard(),
                     const SizedBox(height: 18),
                     ..._appearance(context, pal, cs),
@@ -32783,8 +32630,6 @@ void showYtAccountSheet(BuildContext context) {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const AlexAccountTile(),
-                const SizedBox(height: 16),
                 YtNetworkImage(
                   url: acc.photo,
                   size: 72,
