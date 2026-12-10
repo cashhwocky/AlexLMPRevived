@@ -2429,7 +2429,7 @@ const _xpPlayerLooks = <(String, String, String, IconData)>[
   ('classic', 'Classic', 'The original minimal player', Icons.crop_square_rounded),
   ('afterglow', 'Afterglow', 'Soft gradients from your cover art', Icons.gradient_rounded),
   ('vinyl', 'Vinyl', 'Round artwork with a record-style frame', Icons.album_outlined),
-  ('disc', 'Disc', 'Album-colored glass, record artwork and minimal circular controls', Icons.album_rounded),
+  ('disc', 'Disc', 'Full square cover, soft album colors and minimal playback controls', Icons.crop_square_rounded),
 ];
 
 String get _xpPlayerLook {
@@ -5786,14 +5786,23 @@ class _DiscBackdropState extends State<_DiscBackdrop> {
       builder: (context, snapshot) {
         final raw = snapshot.data ?? const Color(0xFF397EB4);
         final hsv = HSVColor.fromColor(raw);
-        final seed = hsv.saturation < .16 ? const Color(0xFF397EB4) : hsv.withSaturation(hsv.saturation.clamp(.36, .78).toDouble()).withValue(.68).toColor();
+        final seed = hsv.saturation < .16 ? const Color(0xFF397EB4) : hsv.withSaturation(hsv.saturation.clamp(.40, .75).toDouble()).withValue(.64).toColor();
+        final base = Color.lerp(seed, const Color(0xFF102134), .12)!;
         return AnimatedContainer(
           duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 500),
           decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [Color.lerp(seed, Colors.white, .10)!, seed, Color.lerp(seed, const Color(0xFF091322), .86)!],
-              stops: const [0, .48, 1]),
+            gradient: LinearGradient(begin: const Alignment(-1, -.7), end: const Alignment(1, .85),
+              colors: [Color.lerp(seed, Colors.white, .18)!, base, Color.lerp(base, const Color(0xFF080D19), .89)!],
+              stops: const [0, .43, 1]),
           ),
+          child: Stack(fit: StackFit.expand, children: [
+            DecoratedBox(decoration: BoxDecoration(
+              gradient: RadialGradient(center: const Alignment(-.75, .43), radius: .95,
+                colors: [seed.withOpacity(.65), seed.withOpacity(0)]))),
+            DecoratedBox(decoration: BoxDecoration(
+              gradient: RadialGradient(center: const Alignment(1.15, .72), radius: .80,
+                colors: [const Color(0xFF080D19).withOpacity(.72), Colors.transparent]))),
+          ]),
         );
       },
     );
@@ -5807,132 +5816,133 @@ class _DiscPlayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = track;
-    Widget icon(IconData glyph, String tip, VoidCallback action, {double size = 23}) =>
-        IconButton(tooltip: tip, onPressed: action, icon: Icon(glyph, color: Colors.white.withOpacity(.90), size: size));
+    const fg = Color(0xFFE6EDF6);
+    const muted = Color(0xBFE6EDF6);
+    Widget icon(IconData glyph, String tip, VoidCallback action, {double size = 22, double hit = 44, Color color = fg}) =>
+      SizedBox(width: hit, height: hit, child: IconButton(
+        padding: EdgeInsets.zero, tooltip: tip, onPressed: action,
+        icon: Icon(glyph, color: color, size: size)));
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: LayoutBuilder(builder: (context, bounds) {
-        final small = bounds.maxHeight < 660;
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 540),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  icon(Icons.keyboard_arrow_down_rounded, 'Close player', () => Navigator.maybePop(context), size: 27),
-                  icon(appState.isLiked(t.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, 'Like', () => appState.toggleLike(t.id)),
-                ]),
-                Expanded(
-                  child: Center(
-                    child: AspectRatio(
-                      aspectRatio: 1,
-                      child: GestureDetector(
-                        onDoubleTap: () { HapticFeedback.mediumImpact(); appState.toggleLike(t.id); },
-                        onHorizontalDragEnd: (d) {
-                          final v = d.primaryVelocity ?? 0;
-                          if (v < -300) audioHandler.skipToNext();
-                          if (v > 300) audioHandler.skipToPrevious();
-                        },
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
-                          child: Stack(fit: StackFit.expand, children: [
-                            DecoratedBox(decoration: BoxDecoration(
-                              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                                colors: [Colors.white.withOpacity(.24), Colors.white.withOpacity(.035)]))),
-                            Center(child: FractionallySizedBox(widthFactor: .94, heightFactor: .94,
-                              child: CustomPaint(painter: _DiscGrooves()))),
-                            Center(child: FractionallySizedBox(widthFactor: .77, heightFactor: .77,
-                              child: ClipOval(child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 300),
-                                child: KeyedSubtree(key: ValueKey(t.id), child: SizedBox.expand(
-                                  child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge,
-                                    child: SizedBox(width: 600, height: 600, child: xpTrackArt(t, hiRes: true))))))))),
-                          ]),
+        final compact = bounds.maxHeight < 650;
+        final maxContentWidth = min(bounds.maxWidth, 540.0);
+        final contentWidth = max(0.0, maxContentWidth - 40);
+        // Keep the square cover near the top, as in the reference. The flexible
+        // space belongs beneath the cover, not above it. Scale for short screens.
+        final coverSide = min(contentWidth, max(0.0, bounds.maxHeight - (compact ? 253 : 324)));
+        return Center(child: SizedBox(
+          width: maxContentWidth,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(height: compact ? 2 : 7),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                icon(Icons.keyboard_arrow_down_rounded, 'Close player', () => Navigator.maybePop(context), size: 23),
+                icon(appState.isLiked(t.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  'Like', () => appState.toggleLike(t.id), color: appState.isLiked(t.id) ? Colors.white : muted, size: 21),
+              ]),
+              SizedBox(height: compact ? 4 : 14),
+              Center(child: SizedBox(
+                width: coverSide, height: coverSide,
+                child: GestureDetector(
+                  onDoubleTap: () { HapticFeedback.mediumImpact(); appState.toggleLike(t.id); },
+                  onHorizontalDragEnd: (d) {
+                    final v = d.primaryVelocity ?? 0;
+                    if (v < -300) audioHandler.skipToNext();
+                    if (v > 300) audioHandler.skipToPrevious();
+                  },
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(19),
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (rect) => const LinearGradient(
+                        begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                        colors: [Colors.white, Colors.white, Color(0xE6FFFFFF), Color(0x00FFFFFF)],
+                        stops: [0, .68, .83, 1],
+                      ).createShader(rect),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        layoutBuilder: (current, previous) => Stack(fit: StackFit.expand,
+                          children: [...previous, if (current != null) current]),
+                        child: KeyedSubtree(
+                          key: ValueKey(t.id),
+                          child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge,
+                            child: SizedBox(width: 600, height: 600, child: xpTrackArt(t, hiRes: true))),
                         ),
                       ),
                     ),
                   ),
                 ),
-                SizedBox(height: small ? 8 : 24),
-                Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    GestureDetector(onTap: () => goToAlbum(context, t), child: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -.4))),
-                    const SizedBox(height: 3),
-                    GestureDetector(onTap: () => goToArtist(context, t), child: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white70, fontSize: 14))),
-                  ])),
-                  Container(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white24)),
-                    child: icon(Icons.more_vert_rounded, 'Track options', () => _xpMoreSheet(context, t))),
-                ]),
-                SizedBox(height: small ? 7 : 17),
-                const XpWaveSeek(height: 24, stroke: 2.6, showTimes: false, roundThumb: true,
-                  active: Colors.white, rest: Colors.white30),
-                StreamBuilder<Duration>(
-                  stream: audioHandler.player.positionStream,
-                  builder: (context, snap) {
-                    final pos = snap.data ?? audioHandler.player.position;
-                    final total = audioHandler.player.duration ?? Duration(seconds: max(0, t.durationSeconds));
-                    final remaining = Duration(milliseconds: max(0, total.inMilliseconds - pos.inMilliseconds));
-                    const label = TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500);
-                    return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      Text(formatDuration(pos), style: label),
-                      Text(t.isTidal ? 'TIDAL' : t.isYouTube ? 'YouTube Music' : 'Local audio', style: label),
-                      Text('-${formatDuration(remaining)}', style: label),
-                    ]);
-                  },
-                ),
-                SizedBox(height: small ? 12 : 23),
-                StreamBuilder<PlayerState>(
-                  stream: audioHandler.player.playerStateStream,
-                  initialData: audioHandler.player.playerState,
-                  builder: (context, snap) {
-                    final state = snap.data;
-                    final playing = state?.playing == true;
-                    final loading = state?.processingState == ProcessingState.loading || state?.processingState == ProcessingState.buffering;
-                    return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                      icon(Icons.skip_previous_rounded, 'Previous', () => audioHandler.skipToPrevious(), size: 32),
-                      XpPress(amount: .6, onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
-                        child: Container(width: small ? 62 : 76, height: small ? 62 : 76,
-                          decoration: const BoxDecoration(color: Color(0xFFE9F1FA), shape: BoxShape.circle),
-                          alignment: Alignment.center,
-                          child: loading && playing
-                            ? const SizedBox(width: 25, height: 25, child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF182330)))
-                            : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: const Color(0xFF182330), size: 39))),
-                      icon(Icons.skip_next_rounded, 'Next', () => audioHandler.skipToNext(), size: 32),
-                    ]);
-                  },
-                ),
-                SizedBox(height: small ? 7 : 20),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                  icon(Icons.lyrics_outlined, 'Lyrics', () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t)))),
-                  icon(Icons.add_rounded, 'Add to playlist', () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t)),
-                  icon(Icons.queue_music_rounded, 'Queue', () => showXpQueueSheet(context)),
-                  icon(Icons.tune_rounded, 'Sound & tools', () => showXpToolsSheet(context)),
-                ]),
-                SizedBox(height: small ? 3 : 10),
+              )),
+              const Spacer(),
+              Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  GestureDetector(onTap: () => goToAlbum(context, t), child: Text(t.title,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: fg, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -.55, height: 1.15))),
+                  const SizedBox(height: 4),
+                  GestureDetector(onTap: () => goToArtist(context, t), child: Text(t.artist,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: muted, fontSize: 14, fontWeight: FontWeight.w400))),
+                ])),
+                const SizedBox(width: 10),
+                Container(width: 39, height: 39, decoration: BoxDecoration(
+                  shape: BoxShape.circle, border: Border.all(color: Colors.white.withOpacity(.17))),
+                  child: icon(Icons.more_vert_rounded, 'Track options', () => _xpMoreSheet(context, t), size: 19, hit: 39)),
               ]),
-            ),
+              SizedBox(height: compact ? 7 : 17),
+              const XpWaveSeek(height: 24, stroke: 2.2, showTimes: false, roundThumb: true,
+                active: fg, rest: Color(0x4DE6EDF6)),
+              StreamBuilder<Duration>(
+                stream: audioHandler.player.positionStream,
+                builder: (context, snap) {
+                  final pos = snap.data ?? audioHandler.player.position;
+                  final total = audioHandler.player.duration ?? Duration(seconds: max(0, t.durationSeconds));
+                  final remaining = Duration(milliseconds: max(0, total.inMilliseconds - pos.inMilliseconds));
+                  const label = TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w400);
+                  return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Text(formatDuration(pos), style: label),
+                    Text(t.isTidal ? 'TIDAL' : t.isYouTube ? 'YouTube Music' : 'Local audio', style: label),
+                    Text('-${formatDuration(remaining)}', style: label),
+                  ]);
+                },
+              ),
+              SizedBox(height: compact ? 10 : 25),
+              StreamBuilder<PlayerState>(
+                stream: audioHandler.player.playerStateStream,
+                initialData: audioHandler.player.playerState,
+                builder: (context, snap) {
+                  final state = snap.data;
+                  final playing = state?.playing == true;
+                  final loading = state?.processingState == ProcessingState.loading || state?.processingState == ProcessingState.buffering;
+                  return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                    icon(Icons.skip_previous_rounded, 'Previous', () => audioHandler.skipToPrevious(), size: 27),
+                    XpPress(amount: .6, onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
+                      child: Container(width: compact ? 58 : 69, height: compact ? 58 : 69,
+                        decoration: const BoxDecoration(color: Color(0xFFD8E6F7), shape: BoxShape.circle),
+                        alignment: Alignment.center,
+                        child: loading && playing
+                          ? const SizedBox(width: 25, height: 25, child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF182330)))
+                          : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: const Color(0xFF172535), size: 34))),
+                    icon(Icons.skip_next_rounded, 'Next', () => audioHandler.skipToNext(), size: 27),
+                  ]);
+                },
+              ),
+              SizedBox(height: compact ? 8 : 23),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+                icon(Icons.chat_bubble_outline_rounded, 'Lyrics', () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t))), size: 21),
+                icon(Icons.add_rounded, 'Add to playlist', () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t), size: 24),
+                icon(Icons.queue_music_rounded, 'Queue', () => showXpQueueSheet(context), size: 23),
+                icon(Icons.tune_rounded, 'Sound & tools', () => showXpToolsSheet(context), size: 22),
+              ]),
+              SizedBox(height: compact ? 3 : 12),
+            ]),
           ),
-        );
+        ));
       }),
     );
   }
-}
-
-class _DiscGrooves extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.shortestSide / 2;
-    final paint = Paint()..style = PaintingStyle.stroke..strokeWidth = 1.15..color = const Color(0xFF132A42).withOpacity(.65);
-    for (final f in const [.98, .89, .80, .71, .62, .53]) {
-      canvas.drawCircle(center, radius * f, paint);
-    }
-  }
-  @override
-  bool shouldRepaint(covariant _DiscGrooves oldDelegate) => false;
 }
 
 // ── Player (the OG AlexLMP "Modern" player) ──
