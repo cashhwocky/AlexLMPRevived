@@ -36,7 +36,7 @@ ColorScheme _xpSchemeFor(Color seed) {
     if (stream) {
       // Neutral greys like a normal streaming app; colour only as accent.
       final pick = Color(appState.intOf('xp_accent', 0xFFFF6B3D));
-      final accent = dyn ? cs.primary : (light ? const Color(0xFF252525) : const Color(0xFFF4F4F4));
+      final accent = dyn ? cs.primary : (appState.intOf('xp_accent', 0) == 0 ? (light ? const Color(0xFF252525) : const Color(0xFFF4F4F4)) : pick);
       cs = light
           ? cs.copyWith(
               primary: accent, onPrimary: Colors.white,
@@ -2423,8 +2423,8 @@ const List<(String, String, String, IconData)> kPmLayouts = [
 
 // Optional visual treatments. The existing player remains the default.
 const _xpPlayerLooks = <(String, String, String, IconData)>[
-  ('classic', 'Classic', 'The original minimal player', Icons.crop_square_rounded),
-  ('afterglow', 'Afterglow', 'Soft gradients from your cover art', Icons.gradient_rounded),
+  ('classic', 'Classic', 'Square artwork, ambient color and an integrated queue', Icons.crop_square_rounded),
+  ('afterglow', 'Afterglow', 'Full-bleed artwork that fades behind playback controls', Icons.gradient_rounded),
   ('vinyl', 'Vinyl', 'Round artwork with a record-style frame', Icons.album_outlined),
   ('disc', 'Disc', 'Full square cover, soft album colors and minimal playback controls', Icons.crop_square_rounded),
 ];
@@ -2503,14 +2503,15 @@ class XpPlayerScreen extends StatelessWidget {
             );
           }
           final disc = _xpPlayerLook == 'disc';
-          final body = disc ? _DiscPlayer(track: t) : _SpPlayer(track: t);
+          final look = _xpPlayerLook;
+          final body = disc ? _DiscPlayer(key: ValueKey(look), track: t) : _SpPlayer(key: ValueKey(look), track: t, look: look);
           return Scaffold(
             backgroundColor: disc ? const Color(0xFF101D2D) : cs.surface,
             body: _XpSwipeDown(
               child: Stack(children: [
                 if (disc)
                   Positioned.fill(child: IgnorePointer(child: _DiscBackdrop(track: t))),
-                if (!disc)
+                if (!disc && look != 'vinyl')
                   Positioned.fill(
                     child: IgnorePointer(child: _XpPlayerBackdrop(track: t)),
                   ),
@@ -2522,7 +2523,7 @@ class XpPlayerScreen extends StatelessWidget {
                       opacity: a,
                       child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(a), child: c),
                     ),
-                    child: SafeArea(child: body),
+                    child: SafeArea(key: ValueKey(look), child: body),
                   ),
                 ),
               ]),
@@ -2597,6 +2598,7 @@ void _xpMoreSheet(BuildContext context, TrackItem t) {
             );
         return SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            item(Icons.album_outlined, 'Player style', () => showXpChoiceSheet(context, 'Player style', 'xp_player_look', 'classic', _xpPlayerLooks)),
             item(Icons.equalizer_rounded, 'Sound & tools', () => showXpToolsSheet(context)),
             item(Icons.playlist_add_rounded, 'Add to playlist',
                 () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t)),
@@ -5749,7 +5751,7 @@ class _DiscBackdropState extends State<_DiscBackdrop> {
 
 class _DiscPlayer extends StatelessWidget {
   final TrackItem track;
-  const _DiscPlayer({required this.track});
+  const _DiscPlayer({super.key, required this.track});
 
   @override
   Widget build(BuildContext context) {
@@ -5884,206 +5886,173 @@ class _DiscPlayer extends StatelessWidget {
 }
 
 // ── Player (the OG AlexLMP "Modern" player) ──
-class _SpPlayer extends StatelessWidget {
+class _SpPlayer extends StatefulWidget {
   final TrackItem track;
-  const _SpPlayer({required this.track});
+  final String look;
+  const _SpPlayer({super.key, required this.track, required this.look});
+  @override
+  State<_SpPlayer> createState() => _SpPlayerState();
+}
+
+class _SpPlayerState extends State<_SpPlayer> {
+  bool _queueOpen = false;
+
+  Widget _art(TrackItem t, bool vinyl, bool bleed) {
+    final cover = SizedBox.expand(child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge,
+      child: SizedBox(width: 600, height: 600, child: xpTrackArt(t, hiRes: true))));
+    return GestureDetector(
+      onDoubleTap: () => appState.toggleLike(t.id),
+      onHorizontalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v < -300) audioHandler.skipToNext();
+        if (v > 300) audioHandler.skipToPrevious();
+      },
+      child: vinyl ? ClipOval(child: Stack(fit: StackFit.expand, children: [
+        const DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle,
+          gradient: SweepGradient(colors: [Color(0xFF121212), Color(0xFF414141), Color(0xFF121212), Color(0xFF303030), Color(0xFF121212)]))),
+        for (final f in const [.96, .90, .84, .78])
+          Center(child: FractionallySizedBox(widthFactor: f, heightFactor: f,
+            child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white12))))),
+        Center(child: FractionallySizedBox(widthFactor: .68, heightFactor: .68, child: ClipOval(child: cover))),
+      ])) : ClipRRect(borderRadius: BorderRadius.circular(bleed ? 0 : 12),
+        child: Stack(fit: StackFit.expand, children: [
+          cover,
+          if (bleed) const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [Colors.transparent, Colors.transparent, Colors.black87], stops: [0, .42, 1]))),
+        ])),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final t = widget.track;
     final cs = context.cs;
-    final t = track;
     final fg = cs.onSurface;
-    final vinyl = _xpPlayerLook == 'vinyl';
-    Widget roundBtn(IconData icon, String tip, VoidCallback onTap) =>
-        XpIconBtn(icon, size: 44, bg: Colors.transparent, fg: fg, tip: tip, onTap: onTap);
-    Widget circle(IconData icon, VoidCallback onTap) => XpPress(
-          amount: 0.8,
-          onTap: onTap,
-          child: Container(
-            width: 66,
-            height: 66,
-            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: fg.withOpacity(0.24), width: 1.5)),
-            child: Icon(icon, color: fg, size: 32),
-          ),
-        );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 22),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const SizedBox(height: 6),
-        Row(children: [
-          roundBtn(Icons.keyboard_arrow_down_rounded, 'Close', () => Navigator.maybePop(context)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text('Now playing', textAlign: TextAlign.center, style: xpT(14, w: FontWeight.w600, c: fg.withOpacity(0.7))),
-          ),
-          roundBtn(Icons.lyrics_outlined, 'Lyrics', () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t)))),
-          roundBtn(Icons.more_vert_rounded, 'More', () => _xpMoreSheet(context, t)),
-        ]),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: GestureDetector(
-                  onDoubleTap: () {
-                    HapticFeedback.mediumImpact();
-                    appState.toggleLike(t.id);
-                  },
-                  onHorizontalDragEnd: (d) {
-                    final v = d.primaryVelocity ?? 0;
-                    if (v < -300) audioHandler.skipToNext();
-                    if (v > 300) audioHandler.skipToPrevious();
-                  },
-                  child: StreamBuilder<bool>(
-                    stream: audioHandler.player.playingStream,
-                    initialData: audioHandler.player.playing,
-                    builder: (context, p) => AnimatedScale(
-                      scale: 1.0,
-                      duration: const Duration(milliseconds: 380),
-                      curve: Curves.easeOutBack,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: vinyl ? BoxShape.circle : BoxShape.rectangle,
-                          borderRadius: vinyl ? null : BorderRadius.circular(12),
-                          color: cs.surfaceContainerHigh,
-                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.5), blurRadius: 34, offset: const Offset(0, 16))],
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 320),
-                          child: KeyedSubtree(
-                            key: ValueKey(t.id),
-                            child: vinyl
-                                ? Stack(fit: StackFit.expand, children: [
-                                    const DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        gradient: SweepGradient(
-                                          colors: [Color(0xFF161616), Color(0xFF393939), Color(0xFF161616),
-                                            Color(0xFF303030), Color(0xFF161616)],
-                                        ),
-                                      ),
-                                    ),
-                                    for (final fraction in const [0.96, 0.90, 0.84, 0.78])
-                                      Center(
-                                        child: FractionallySizedBox(
-                                          widthFactor: fraction, heightFactor: fraction,
-                                          child: DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              border: Border.all(color: Colors.white12),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    Center(
-                                      child: FractionallySizedBox(
-                                        widthFactor: 0.70, heightFactor: 0.70,
-                                        child: ClipOval(child: xpTrackArt(t, hiRes: true)),
-                                      ),
-                                    ),
-                                  ])
-                                : SizedBox.expand(
-                              child: FittedBox(
-                                fit: BoxFit.cover,
-                                clipBehavior: Clip.hardEdge,
-                                child: SizedBox(width: 600, height: 600, child: xpTrackArt(t, hiRes: true)),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        ListenableBuilder(
-          listenable: appState,
-          builder: (context, _) {
-            final liked = appState.isLiked(t.id);
-            return Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(22, w: FontWeight.w600, ls: -0.3)),
-                  const SizedBox(height: 2),
-                  GestureDetector(
-                    onTap: () => goToArtist(context, t),
-                    child: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: xpT(17, w: FontWeight.w500, c: fg.withOpacity(0.6))),
-                  ),
-                ]),
-              ),
-              XpPress(
-                amount: 0.8,
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  appState.toggleLike(t.id);
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 420),
-                    switchInCurve: Curves.elasticOut,
-                    transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-                    child: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        key: ValueKey(liked), color: liked ? cs.primary : fg.withOpacity(0.7), size: 28),
-                  ),
-                ),
-              ),
-            ]);
-          },
-        ),
-        const SizedBox(height: 10),
-        _SpSeek(track: t),
-        const SizedBox(height: 16),
-        StreamBuilder<PlaybackState>(
-          stream: audioHandler.playbackState,
-          builder: (context, snap) {
-            final shuffle = snap.data?.shuffleMode == AudioServiceShuffleMode.all;
-            final repeat = snap.data?.repeatMode ?? AudioServiceRepeatMode.none;
-            return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              roundBtn(Icons.shuffle_rounded, 'Shuffle', () => audioHandler.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all)),
-              roundBtn(Icons.skip_previous_rounded, 'Previous', audioHandler.skipToPrevious),
-              StreamBuilder<PlayerState>(
-                stream: audioHandler.player.playerStateStream,
-                initialData: audioHandler.player.playerState,
-                builder: (context, snap) {
-                  final playing = snap.data?.playing == true;
-                  final loading = snap.data?.processingState == ProcessingState.loading || snap.data?.processingState == ProcessingState.buffering;
-                  return XpPress(onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
-                    child: Container(width: 70, height: 70,
-                      decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-                      alignment: Alignment.center,
-                      child: loading && playing
-                        ? CircularProgressIndicator(color: cs.surface)
-                        : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: cs.surface, size: 40),
-                    ));
-                },
-              ),
-              roundBtn(Icons.skip_next_rounded, 'Next', audioHandler.skipToNext),
-              roundBtn(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded, 'Repeat', () {
-                audioHandler.setRepeatMode(switch (repeat) {
-                  AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
-                  AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
-                  _ => AudioServiceRepeatMode.none,
-                });
+    final vinyl = widget.look == 'vinyl';
+    final bleed = widget.look == 'afterglow' || _queueOpen;
+    Widget icon(IconData glyph, String label, VoidCallback action, {Color? color, double size = 26}) =>
+      IconButton(tooltip: label, onPressed: action, iconSize: size,
+        color: color ?? fg, icon: Icon(glyph));
+    Widget chip(IconData glyph, String title, VoidCallback tap) =>
+      Padding(padding: const EdgeInsets.only(right: 8), child: InkWell(
+        borderRadius: BorderRadius.circular(24), onTap: tap,
+        child: Container(height: 38, padding: const EdgeInsets.symmetric(horizontal: 13),
+          decoration: BoxDecoration(color: fg.withOpacity(.10), borderRadius: BorderRadius.circular(24)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(glyph, size: 20, color: fg), const SizedBox(width: 7),
+            Text(title, style: xpT(13, w: FontWeight.w500, c: fg)),
+          ]))));
+    return LayoutBuilder(builder: (context, bounds) {
+      final compact = bounds.maxHeight < 650;
+      final inset = compact ? 16.0 : 20.0;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(padding: EdgeInsets.symmetric(horizontal: inset - 8),
+          child: Row(children: [
+            icon(Icons.keyboard_arrow_down_rounded, 'Close player', () => Navigator.maybePop(context)),
+            const Spacer(),
+            Text('Now playing', style: xpT(13, c: fg.withOpacity(.66))),
+            const Spacer(),
+            icon(Icons.more_vert_rounded, 'More', () => _xpMoreSheet(context, t)),
+          ])),
+        Expanded(flex: _queueOpen ? 3 : 8, child: LayoutBuilder(builder: (context, box) {
+          final side = max(0.0, min(box.maxHeight - 8, box.maxWidth - inset * 2));
+          return bleed && !vinyl
+            ? Padding(padding: const EdgeInsets.only(bottom: 3), child: _art(t, false, true))
+            : Center(child: SizedBox(width: side, height: side, child: _art(t, vinyl, false)));
+        })),
+        Padding(padding: EdgeInsets.fromLTRB(inset, compact ? 6 : 13, inset, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            GestureDetector(onTap: () => goToAlbum(context, t),
+              child: Row(children: [
+                Flexible(child: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: xpT(23, w: FontWeight.w800, c: fg))),
+                const SizedBox(width: 4), Icon(Icons.chevron_right_rounded, size: 22, color: fg.withOpacity(.65)),
+              ])),
+            const SizedBox(height: 2),
+            GestureDetector(onTap: () => goToArtist(context, t),
+              child: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: xpT(15, w: FontWeight.w400, c: fg.withOpacity(.68)))),
+            if (!_queueOpen) ...[
+              SizedBox(height: compact ? 8 : 16),
+              SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: [
+                chip(appState.isLiked(t.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    appState.isLiked(t.id) ? 'Liked' : 'Like', () => appState.toggleLike(t.id)),
+                chip(Icons.playlist_add_rounded, 'Save', () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t)),
+                chip(Icons.lyrics_outlined, 'Lyrics', () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t)))),
+                chip(Icons.ios_share_rounded, 'Share', () => shareTrack(t)),
+                chip(Icons.graphic_eq_rounded, 'Sound', () => showXpToolsSheet(context)),
+              ])),
+            ],
+            SizedBox(height: compact ? 6 : 14),
+            _SpSeek(track: t),
+            SizedBox(height: compact ? 0 : 5),
+            StreamBuilder<PlaybackState>(stream: audioHandler.playbackState,
+              initialData: audioHandler.playbackState.value,
+              builder: (context, snap) {
+                final shuffle = snap.data?.shuffleMode == AudioServiceShuffleMode.all;
+                final repeat = snap.data?.repeatMode ?? AudioServiceRepeatMode.none;
+                return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  icon(Icons.shuffle_rounded, 'Shuffle', () => audioHandler.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all),
+                    color: shuffle ? fg : fg.withOpacity(.70), size: 23),
+                  icon(Icons.skip_previous_rounded, 'Previous', () => audioHandler.skipToPrevious(), size: 34),
+                  StreamBuilder<PlayerState>(stream: audioHandler.player.playerStateStream,
+                    initialData: audioHandler.player.playerState,
+                    builder: (context, p) {
+                      final playing = p.data?.playing == true;
+                      final loading = p.data?.processingState == ProcessingState.loading || p.data?.processingState == ProcessingState.buffering;
+                      final size = compact ? 60.0 : 70.0;
+                      return XpPress(onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
+                        child: Container(width: size, height: size, alignment: Alignment.center,
+                          decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+                          child: loading && playing
+                            ? SizedBox(width: 25, height: 25, child: CircularProgressIndicator(strokeWidth: 2.5, color: cs.surface))
+                            : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 38, color: cs.surface)));
+                    }),
+                  icon(Icons.skip_next_rounded, 'Next', () => audioHandler.skipToNext(), size: 34),
+                  icon(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded, 'Repeat',
+                    () => audioHandler.setRepeatMode(switch (repeat) {
+                      AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+                      AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
+                      _ => AudioServiceRepeatMode.none,
+                    }), color: repeat == AudioServiceRepeatMode.none ? fg.withOpacity(.70) : fg, size: 23),
+                ]);
               }),
-            ]);
+          ])),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _queueOpen = !_queueOpen),
+          onVerticalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v < -80) setState(() => _queueOpen = true);
+            if (v > 80) setState(() => _queueOpen = false);
           },
-        ),
-        const SizedBox(height: 12),
-        Center(child: TextButton.icon(
-          onPressed: () => showXpQueueSheet(context),
-          icon: const Icon(Icons.keyboard_arrow_up_rounded),
-          label: const Text('Up next'),
-        )),
-        const SizedBox(height: 10),
-      ]),
-    );
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Column(children: [
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: fg.withOpacity(.34), borderRadius: BorderRadius.circular(4))),
+            const SizedBox(height: 7),
+            Text(_queueOpen ? 'Hide queue' : 'Up next', style: xpT(13, c: fg)),
+          ]))),
+        if (_queueOpen) Expanded(flex: 5, child: ListenableBuilder(
+          listenable: Listenable.merge([audioHandler.currentIndex, audioHandler.upNextRevision, audioHandler.libraryRevision]),
+          builder: (context, _) {
+            final all = audioHandler.tracks;
+            final at = audioHandler.index;
+            final queued = audioHandler.upNext;
+            return ListView(padding: const EdgeInsets.only(bottom: 8), children: [
+              Padding(padding: EdgeInsets.fromLTRB(inset, 2, 8, 4), child: Row(children: [
+                Expanded(child: Text(t.album.isEmpty ? 'Queue' : t.album, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: xpT(15, w: FontWeight.w700))),
+                icon(Icons.queue_music_rounded, 'Manage queue', () => showXpQueueSheet(context)),
+              ])),
+              XpSongRow(track: t, onTap: () {}),
+              for (var i = 0; i < queued.length; i++)
+                XpSongRow(track: queued[i], onTap: () => showXpQueueSheet(context)),
+              for (var i = max(0, at + 1); i < all.length && i < at + 81; i++)
+                XpSongRow(track: all[i], onTap: () => audioHandler.playIndex(i)),
+            ]);
+          })),
+      ]);
+    });
   }
 }
 
