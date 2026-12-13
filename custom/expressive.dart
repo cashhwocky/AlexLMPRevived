@@ -1899,10 +1899,7 @@ class _XpSearchPageState extends State<XpSearchPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: _filters.length,
             separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) => XpChip(
-              label: _filters[i],
-              selected: _filter == i,
-              onTap: () {
+            itemBuilder: (_, i) => spChip(context, _filters[i], _filter == i, () {
                 setState(() => _filter = i);
                 if (_q.text.trim().isNotEmpty) _run(_q.text.trim());
               },
@@ -2505,7 +2502,7 @@ class XpPlayerScreen extends StatelessWidget {
               body: Center(child: Text('Nothing playing', style: xpT(18, c: cs.onSurfaceVariant))),
             );
           }
-          final disc = false;
+          final disc = _xpPlayerLook == 'disc';
           final body = disc ? _DiscPlayer(track: t) : _SpPlayer(track: t);
           return Scaffold(
             backgroundColor: disc ? const Color(0xFF101D2D) : cs.surface,
@@ -3258,14 +3255,14 @@ void showXpQueueSheet(BuildContext context) {
                 if (cur != null) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
-                    child: Text('NOW PLAYING', style: xpT(11.5, c: cs.primary, ls: 0.8, w: FontWeight.w800)),
+                    child: Text('Now playing', style: xpT(11.5, c: cs.primary, ls: 0.8, w: FontWeight.w800)),
                   ),
                   XpSongRow(track: cur, shape: XpShape.cookie9, onTap: () {}),
                 ],
                 if (queued.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                    child: Text('UP NEXT', style: xpT(11.5, c: cs.onSurfaceVariant, ls: 0.8, w: FontWeight.w800)),
+                    child: Text('Up next', style: xpT(11.5, c: cs.onSurfaceVariant, ls: 0.8, w: FontWeight.w800)),
                   ),
                   for (var q = 0; q < queued.length; q++)
                     Dismissible(
@@ -3284,7 +3281,7 @@ void showXpQueueSheet(BuildContext context) {
                 if (after.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                    child: Text('LATER', style: xpT(11.5, c: cs.onSurfaceVariant, ls: 0.8, w: FontWeight.w800)),
+                    child: Text('Later', style: xpT(11.5, c: cs.onSurfaceVariant, ls: 0.8, w: FontWeight.w800)),
                   ),
                 for (final i in after) XpSongRow(track: all[i], onTap: () => audioHandler.playIndex(i)),
               ],
@@ -3571,17 +3568,17 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
     switch (widget.kind) {
       case XpCollKind.liked:
         return XpShaped(
-          shape: XpShape.burst,
+          shape: XpShape.square,
           size: size,
           child: Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [cs.primary, cs.tertiary],
+                colors: [const Color(0xFF7560B8), const Color(0xFFB74888)],
               ),
             ),
-            child: Icon(Icons.favorite_rounded, color: cs.onPrimary, size: size * 0.38),
+            child: Icon(Icons.favorite_rounded, color: Colors.white, size: size * 0.38),
           ),
         );
       case XpCollKind.downloads:
@@ -3708,12 +3705,21 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
             ),
             ListView.builder(
               controller: _sc,
-              padding: EdgeInsets.only(top: top + 56, bottom: 120 + MediaQuery.of(context).padding.bottom),
+              padding: EdgeInsets.only(top: isAlbum ? 0 : top + 56, bottom: 120 + MediaQuery.of(context).padding.bottom),
               itemCount: tracks.length + 1 + (isAlbum && (_page?.shelves.isNotEmpty ?? false) ? 1 : 0),
               itemBuilder: (context, i) {
                 if (i == 0) {
                   return Column(children: [
-                    XpPopIn(child: _cover(min(260.0, MediaQuery.of(context).size.width - 120))),
+                    if (isAlbum)
+                      SizedBox(width: double.infinity, height: min(420.0, MediaQuery.of(context).size.width),
+                        child: Stack(fit: StackFit.expand, children: [
+                          _cover(MediaQuery.of(context).size.width),
+                          DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+                            begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                            colors: [Colors.transparent, cs.surface], stops: const [0.60, 1.0]))),
+                        ]))
+                    else
+                      XpPopIn(child: _cover(min(260.0, MediaQuery.of(context).size.width - 120))),
                     const SizedBox(height: 18),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -4714,7 +4720,7 @@ class _SpShellState extends State<SpShell> {
   }
 
   Widget _page(int i) => switch (i) {
-        1 => const SpSearchPage(),
+        1 => const XpSearchPage(),
         2 => const SpLibraryPage(),
         _ => SpHomePage(aiChatBuilder: widget.aiChatBuilder),
       };
@@ -5216,10 +5222,21 @@ class _SpHomePageState extends State<SpHomePage> {
       final title = sh.title.isEmpty ? 'For you' : sh.title;
       if (songs) {
         final list = [for (final it in sh.items) YouTubeMusic.trackFromShelf(it, it.subtitle)];
-        out.add(spShelf(context, title, [
-          for (var i = 0; i < list.length; i++)
-            SpCard(art: xpTrackArt(list[i]), title: list[i].title, sub: list[i].artist, onTap: () => xpPlay(list, i),
-                onLongPress: () => showXpTrackMenu(context, list[i])),
+        out.add(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 24, 12, 8), child: Row(children: [
+            Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(21, w: FontWeight.w700))),
+            TextButton(onPressed: () => xpPlay(list, 0), child: const Text('Play all')),
+          ])),
+          SizedBox(height: 256, child: LayoutBuilder(builder: (context, box) {
+            final width = box.maxWidth * 0.92;
+            return ListView.builder(scrollDirection: Axis.horizontal,
+              itemCount: (list.length + 3) ~/ 4,
+              itemBuilder: (context, group) => SizedBox(width: width, child: Column(children: [
+                for (var i = group * 4; i < min(list.length, group * 4 + 4); i++)
+                  XpSongRow(track: list[i], onTap: () => xpPlay(list, i)),
+              ])),
+            );
+          })),
         ]));
       } else {
         final artists = sh.items.every((i) => i.kind == 'artist');
@@ -5876,7 +5893,7 @@ class _SpPlayer extends StatelessWidget {
     final cs = context.cs;
     final t = track;
     final fg = cs.onSurface;
-    final vinyl = false;
+    final vinyl = _xpPlayerLook == 'vinyl';
     Widget roundBtn(IconData icon, String tip, VoidCallback onTap) =>
         XpIconBtn(icon, size: 44, bg: Colors.transparent, fg: fg, tip: tip, onTap: onTap);
     Widget circle(IconData icon, VoidCallback onTap) => XpPress(
