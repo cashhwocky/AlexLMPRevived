@@ -1935,25 +1935,20 @@ class _XpSearchPageState extends State<XpSearchPage> {
       padding: EdgeInsets.only(bottom: bottom),
       children: [
         if (h.isNotEmpty) ...[
-          xpSection(context, 'Recent', action: 'Clear', onAction: () {
+          xpSection(context, 'Recent searches', action: 'Clear', onAction: () {
             YouTubeMusic.prefs?.setStringList('search_history', []);
             setState(() {});
           }),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final q in h)
-                XpChip(
-                  label: q,
-                  icon: Icons.history_rounded,
-                  selected: false,
-                  onTap: () {
-                    _q.text = q;
-                    _run(q, save: true);
-                  },
-                ),
-            ]),
-          ),
+          for (final q in h)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              leading: Icon(Icons.history_rounded, color: cs.onSurface, size: 25),
+              title: Text(q, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(15)),
+              trailing: IconButton(icon: const Icon(Icons.north_west_rounded, size: 20), onPressed: () {
+                _q.text = q; _focus.requestFocus(); _changed(q);
+              }),
+              onTap: () { _q.text = q; _run(q, save: true); },
+            ),
         ],
         xpSection(context, 'Browse'),
         Padding(
@@ -4982,7 +4977,7 @@ class SpCard extends StatelessWidget {
             height: size,
             decoration: BoxDecoration(
               shape: round ? BoxShape.circle : BoxShape.rectangle,
-              borderRadius: round ? null : BorderRadius.circular(12),
+              borderRadius: round ? null : BorderRadius.circular(6),
               color: cs.surfaceContainerHigh,
             ),
             clipBehavior: Clip.antiAlias,
@@ -5136,12 +5131,16 @@ class _SpHomePageState extends State<SpHomePage> {
               child: ListView(
                 padding: EdgeInsets.only(bottom: xpBottomPad(context)),
                 children: [
-                  spHeader(context, 'AlexLMP', [
-                    spAction(context, Icons.insights_rounded, 'Your stats',
-                        () => Navigator.of(context).push(xpRoute(const XpStatsPage()))),
-                    spAction(context, Icons.settings_outlined, 'Settings',
-                        () => Navigator.of(context).push(xpRoute(const XpSettingsPage()))),
-                  ]),
+                  Padding(padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 9, 12),
+                    child: Row(children: [
+                      Container(width: 27, height: 27, decoration: BoxDecoration(
+                        color: const Color(0xFF9C79DF), borderRadius: BorderRadius.circular(9)),
+                        child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 20)),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('AlexLMP', style: xpT(23, w: FontWeight.w800, ls: -.65))),
+                      spAction(context, Icons.insights_rounded, 'Your stats', () => Navigator.of(context).push(xpRoute(const XpStatsPage()))),
+                      spAction(context, Icons.account_circle_outlined, 'Settings and accounts', () => Navigator.of(context).push(xpRoute(const XpSettingsPage()))),
+                    ])),
                   SizedBox(
                     height: 36,
                     child: ListView(
@@ -5150,6 +5149,8 @@ class _SpHomePageState extends State<SpHomePage> {
                       children: [
                         spChip(context, 'For you', yt, () => appState.setStr('home_mode', 'youtube')),
                         spChip(context, 'On this phone', !yt, () => appState.setStr('home_mode', 'local')),
+                        if (yt) for (final mood in const ['Chill', 'Focus', 'Workout', 'Sleep', 'New releases'])
+                          spChip(context, mood, false, () => Navigator.of(context).push(xpRoute(Scaffold(body: XpSearchPage(back: true, initialQuery: '$mood music', initialFilter: 0))))),
                       ],
                     ),
                   ),
@@ -5157,6 +5158,7 @@ class _SpHomePageState extends State<SpHomePage> {
                   if (yt && !tidalOnly) Padding(padding: const EdgeInsets.only(top: 14), child: spAccountBanner(context)),
                   if (yt && tidalOnly) Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                     child: OutlinedButton.icon(onPressed: () => spOpenSearch(context), icon: const Icon(Icons.search_rounded), label: const Text('Explore Tidal'))),
+                  if (yt && !tidalOnly) ..._yt(context, shelves, snap.connectionState == ConnectionState.waiting),
                   ..._recent(context),
                   ValueListenableBuilder<TidalStatus>(
                     valueListenable: Tidal.status,
@@ -5171,8 +5173,7 @@ class _SpHomePageState extends State<SpHomePage> {
                       ], onViewAll: () => tidalOpen(context, 'favorites:', 'TIDAL favorites'));
                     },
                   ),
-                  if (yt && !tidalOnly) ..._yt(context, shelves, snap.connectionState == ConnectionState.waiting)
-                  else if (!yt) ..._local(context),
+                  if (!yt) ..._local(context),
                 ],
               ),
             );
@@ -5193,11 +5194,24 @@ class _SpHomePageState extends State<SpHomePage> {
     }
     if (list.isEmpty) return const [];
     return [
-      spShelf(context, 'Recently played', [
-        for (var i = 0; i < list.length; i++)
-          SpCard(art: xpTrackArt(list[i]), title: list[i].title, sub: list[i].artist, onTap: () => xpPlay(list, i),
-              onLongPress: () => showXpTrackMenu(context, list[i])),
-      ]),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 24, 16, 12), child: Text('Quick picks', style: xpT(21, w: FontWeight.w700))),
+      SizedBox(height: 238, child: LayoutBuilder(builder: (context, box) {
+        final side = (box.maxWidth - 48) / 3;
+        return GridView.builder(scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2,
+            crossAxisSpacing: 8, mainAxisSpacing: 8, mainAxisExtent: side),
+          itemCount: list.length, itemBuilder: (context, i) => XpPress(onTap: () => xpPlay(list, i),
+            onLongPress: () => showXpTrackMenu(context, list[i]),
+            child: ClipRRect(borderRadius: BorderRadius.circular(7), child: Stack(fit: StackFit.expand, children: [
+              xpTrackArt(list[i]),
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                colors: [Colors.transparent, Colors.black87], stops: [.4, 1]))),
+              Positioned(left: 8, right: 8, bottom: 7, child: Text(list[i].title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: xpT(12, w: FontWeight.w700, c: Colors.white))),
+            ]))),
+        );
+      })),
     ];
   }
 
@@ -5465,7 +5479,12 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
   }
 
   List<_SpLibRow> _rows(BuildContext context) {
-    final out = <_SpLibRow>[];
+    final out = <_SpLibRow>[
+      if (widget.kind == null || widget.kind == 'playlist')
+        _SpLibRow(Container(decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+          colors: [Color(0xFF8066CB), Color(0xFFC34D85)])), child: const Center(child: Icon(Icons.favorite_rounded, color: Colors.white, size: 55))),
+          'Liked music', 'Auto playlist', () => Navigator.of(context).push(xpRoute(const XpCollectionPage.liked())), kind: 'playlist'),
+    ];
     for (final pl in appState.playlists) {
       out.add(_SpLibRow(pmLocalPlaylistArt(pl), pl.name, 'Playlist • ${pl.trackIds.length} tracks',
           () => Navigator.of(context).push(xpRoute(XpCollectionPage.local(playlist: pl))), kind: 'playlist'));
@@ -5567,59 +5586,27 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
             ),
           ),
           if (widget.kind == null)
-            SliverToBoxAdapter(
-              child: ValueListenableBuilder<TidalStatus>(
-                valueListenable: Tidal.status,
-                builder: (context, td, _) {
-                  final yt = ytAccount.value.signedIn;
-                  final tidal = td.signedIn;
-                  Widget head(String t, Color c) => Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 18, 18, 6),
-                        child: Row(children: [
-                          Container(width: 4, height: 18, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2))),
-                          const SizedBox(width: 10),
-                          Text(t, style: xpT(18, w: FontWeight.w700)),
-                        ]),
-                      );
-                  List<Widget> ytRows() => [
-                        _category(context, Icons.favorite_rounded, 'Liked songs', '${xpLikedTracks().where((t) => !t.isTidal).length}',
-                            () => Navigator.of(context).push(xpRoute(const XpCollectionPage.liked())), const Color(0xFFFF5C8A)),
-                        _category(context, Icons.queue_music_rounded, 'Playlists', '${count['playlist'] ?? 0}',
-                            () => Navigator.of(context).push(xpRoute(const SpLibraryPage(kind: 'playlist'))), const Color(0xFF8C7CFF)),
-                        _category(context, Icons.album_rounded, 'Albums', '${count['album'] ?? 0}',
-                            () => Navigator.of(context).push(xpRoute(const SpLibraryPage(kind: 'album'))), const Color(0xFFFFB547)),
-                        _category(context, Icons.person_rounded, 'Artists', '${count['artist'] ?? 0}',
-                            () => Navigator.of(context).push(xpRoute(const SpLibraryPage(kind: 'artist'))), const Color(0xFF4FC3F7)),
-                      ];
-                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    if (yt) ...[head('YouTube Music', const Color(0xFFFF4E45)), ...ytRows()],
-                    if (tidal) ...[
-                      head('TIDAL', const Color(0xFF33D1D9)),
-                      _category(context, Icons.favorite_rounded, 'Favorite tracks', '${Tidal.cachedFavorites?.length ?? ''}',
-                          () => tidalOpen(context, 'favorites:', 'TIDAL favorites'), const Color(0xFFFF5C8A)),
-                      _category(context, Icons.queue_music_rounded, 'Playlists', '${Tidal.cachedPlaylists?.length ?? ''}',
-                          () => Navigator.of(context).push(xpRoute(const TidalGridPage(kind: 'playlists'))), const Color(0xFF8C7CFF)),
-                      _category(context, Icons.album_rounded, 'Albums', '',
-                          () => Navigator.of(context).push(xpRoute(const TidalGridPage(kind: 'albums'))), const Color(0xFFFFB547)),
-                      _category(context, Icons.person_rounded, 'Artists', '',
-                          () => Navigator.of(context).push(xpRoute(const TidalGridPage(kind: 'artists'))), const Color(0xFF4FC3F7)),
-                    ],
-                    if (!yt && !tidal) ...[head('Your library', cs.primary), ...ytRows()],
-                    if (OfflineStore.count > 0) ...[
-                      head('On this phone', const Color(0xFF7CD992)),
-                      _category(context, Icons.download_done_rounded, 'Downloaded', '${OfflineStore.count}',
-                          () => Navigator.of(context).push(xpRoute(const XpCollectionPage.downloads())), const Color(0xFF7CD992)),
-                    ],
-                  ]);
-                },
-              ),
-            ),
+            SliverToBoxAdapter(child: SizedBox(height: 36, child: ValueListenableBuilder<TidalStatus>(
+              valueListenable: Tidal.status,
+              builder: (context, td, _) => ListView(
+              scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                spChip(context, 'Downloads', false, () => Navigator.of(context).push(xpRoute(const XpCollectionPage.downloads()))),
+                for (final entry in const [('Playlists', 'playlist'), ('Albums', 'album'), ('Artists', 'artist')])
+                  spChip(context, entry.$1, false, () => Navigator.of(context).push(xpRoute(SpLibraryPage(kind: entry.$2)))),
+                if (td.signedIn) ...[
+                  spChip(context, 'Tidal favorites', false, () => tidalOpen(context, 'favorites:', 'Tidal favorites')),
+                  for (final entry in const [('Tidal playlists', 'playlists'), ('Tidal albums', 'albums'), ('Tidal artists', 'artists')])
+                    spChip(context, entry.$1, false, () => Navigator.of(context).push(xpRoute(TidalGridPage(kind: entry.$2)))),
+                ],
+              ],
+            )))),
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(18, widget.kind == null ? 24 : 4, 8, 4),
               child: Row(children: [
                 Expanded(
-                    child: Text(widget.kind == null ? 'Recent' : (_az ? 'A to Z' : 'Recently added'),
+                    child: Text(widget.kind == null ? (_az ? 'A to Z' : 'Recent activity') : (_az ? 'A to Z' : 'Recently added'),
                         style: xpT(widget.kind == null ? 19 : 14, w: FontWeight.w700,
                             c: widget.kind == null ? cs.onSurface : cs.onSurfaceVariant))),
                 XpIconBtn(Icons.swap_vert_rounded, size: 40, bg: Colors.transparent, fg: _az ? cs.primary : cs.onSurfaceVariant,
