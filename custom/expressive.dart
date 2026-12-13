@@ -2464,7 +2464,7 @@ class _XpPlayerBackdropState extends State<_XpPlayerBackdrop> {
       builder: (context, snapshot) {
         final seed = snapshot.data ?? const Color(0xFF2687A5);
         final hsl = HSLColor.fromColor(seed);
-        final tint = dark ? hsl.withSaturation((hsl.saturation * .85).clamp(.12, .68)).withLightness(.13).toColor() : Color.lerp(cs.surface, seed, .13)!;
+        final tint = dark ? hsl.withSaturation((hsl.saturation * .95).clamp(.12, .76).toDouble()).withLightness(.115).toColor() : Color.lerp(cs.surface, seed, .13)!;
         return AnimatedContainer(
           duration: MediaQuery.of(context).disableAnimations
               ? Duration.zero : const Duration(milliseconds: 550),
@@ -2472,7 +2472,7 @@ class _XpPlayerBackdropState extends State<_XpPlayerBackdrop> {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [tint, Color.lerp(tint, cs.surface, .36)!, Color.lerp(tint, cs.surface, .82)!],
+              colors: [tint, Color.lerp(tint, cs.surface, .36)!, Color.lerp(tint, cs.surface, .70)!],
               stops: const [0.0, .58, 1.0],
             ),
           ),
@@ -5923,13 +5923,13 @@ class _SpPlayerState extends State<_SpPlayer> {
     final h = bounds.maxHeight;
     final inset = w * .049;
     final cover = min(w - 2 * inset, h * .46);
-    double unit(double x) => x * (w / 393).clamp(.85, 1.22);
+    double unit(double x) => x * min(w / 393, h / 790).clamp(.75, 1.22).toDouble();
     Widget button(IconData glyph, String tip, VoidCallback action, {double size = 24, Color? color}) =>
       IconButton(tooltip: tip, onPressed: action, iconSize: unit(size), padding: EdgeInsets.zero,
         color: color ?? fg, icon: Icon(glyph));
     Widget pill(IconData glyph, String label, VoidCallback tap) => Padding(
       padding: EdgeInsets.only(right: unit(8)), child: Material(
-        color: fg.withOpacity(.09), borderRadius: BorderRadius.circular(22),
+        color: fg.withOpacity(.095), borderRadius: BorderRadius.circular(22),
         child: InkWell(borderRadius: BorderRadius.circular(22), onTap: tap,
           child: Padding(padding: EdgeInsets.symmetric(horizontal: unit(15)), child: Row(
             mainAxisSize: MainAxisSize.min, children: [
@@ -5940,17 +5940,21 @@ class _SpPlayerState extends State<_SpPlayer> {
     void openQueue() => setState(() => _queueOpen = true);
     return Stack(children: [
       Positioned(left: inset - 7, right: inset - 7, top: h * .018,
-        height: unit(51), child: Row(children: [
-          button(Icons.keyboard_arrow_down_rounded, 'Close', () => Navigator.maybePop(context), size: 26),
-          const Spacer(),
-          Material(color: Colors.black.withOpacity(.12), borderRadius: BorderRadius.circular(25),
+        height: unit(51), child: Stack(alignment: Alignment.center, children: [
+          Align(alignment: Alignment.centerLeft, child:
+            button(Icons.keyboard_arrow_down_rounded, 'Close', () => Navigator.maybePop(context), size: 26)),
+          Center(child: Container(
+            decoration: BoxDecoration(color: Colors.black.withOpacity(.12), borderRadius: BorderRadius.circular(25)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(width: unit(44), height: unit(36), child: button(Icons.headphones_rounded, 'Sound settings', () => showXpToolsSheet(context), size: 18, color: muted)),
+              Container(width: unit(44), height: unit(36), decoration: BoxDecoration(
+                color: fg.withOpacity(.045), borderRadius: BorderRadius.circular(25)),
+                child: button(Icons.headphones_rounded, 'Sound settings', () => showXpToolsSheet(context), size: 18, color: muted)),
               SizedBox(width: unit(44), height: unit(36), child: button(Icons.crop_square_rounded, 'Player style', styles, size: 18, color: muted)),
-            ])),
-          const Spacer(),
-          button(Icons.queue_music_rounded, 'Queue', openQueue, size: 24),
-          button(Icons.more_vert_rounded, 'More', () => _xpMoreSheet(context, t), size: 25),
+            ]))),
+          Align(alignment: Alignment.centerRight, child: Row(mainAxisSize: MainAxisSize.min, children: [
+            button(Icons.queue_music_rounded, 'Queue', openQueue, size: 24),
+            button(Icons.more_vert_rounded, 'More', () => _xpMoreSheet(context, t), size: 25),
+          ])),
         ])),
       Positioned(top: h * .106, left: (w-cover)/2, width: cover, height: cover,
         child: _art(t, false, false)),
@@ -5958,18 +5962,18 @@ class _SpPlayerState extends State<_SpPlayer> {
         crossAxisAlignment: CrossAxisAlignment.start, children: [
           GestureDetector(onTap: () => goToAlbum(context, t), child: Row(children: [
             Flexible(child: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: xpT(unit(23), w: FontWeight.w800, c: fg, ls: -.4))),
+              style: xpT(unit(23), w: FontWeight.w800, c: fg, ls: -.4, h: 1.13))),
             SizedBox(width: unit(7)), Icon(Icons.chevron_right_rounded, color: muted, size: unit(24)),
           ])),
           SizedBox(height: unit(4)),
           GestureDetector(onTap: () => goToArtist(context, t), child: Text(t.artist,
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(unit(15), w: FontWeight.w400, c: muted))),
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(unit(15), w: FontWeight.w400, c: muted, h: 1.2))),
         ])),
       Positioned(left: inset, right: 0, top: h * .679, height: unit(35),
         child: ListView(scrollDirection: Axis.horizontal, children: [
           pill(appState.isLiked(t.id) ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
             appState.isLiked(t.id) ? 'Liked' : 'Like', () => appState.toggleLike(t.id)),
-          pill(Icons.lyrics_outlined, 'Lyrics', () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t)))),
+          pill(Icons.chat_bubble_outline_rounded, 'Lyrics', () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t)))),
           pill(Icons.playlist_add_rounded, 'Save', () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t)),
           pill(Icons.ios_share_rounded, 'Share', () => shareTrack(t)),
           pill(Icons.graphic_eq_rounded, 'Sound', () => showXpToolsSheet(context)),
@@ -5982,7 +5986,7 @@ class _SpPlayerState extends State<_SpPlayer> {
             final shuffle = snap.data?.shuffleMode == AudioServiceShuffleMode.all;
             final repeat = snap.data?.repeatMode ?? AudioServiceRepeatMode.none;
             return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              button(Icons.shuffle_rounded, 'Shuffle', () => audioHandler.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all), size: 24, color: shuffle ? fg : muted),
+              button(Icons.shuffle_rounded, 'Shuffle', () => audioHandler.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all), size: 24, color: shuffle ? fg : fg.withOpacity(.9)),
               button(Icons.skip_previous_rounded, 'Previous', () => audioHandler.skipToPrevious(), size: 37),
               StreamBuilder<PlayerState>(stream: audioHandler.player.playerStateStream,
                 initialData: audioHandler.player.playerState, builder: (context, p) {
@@ -5993,7 +5997,7 @@ class _SpPlayerState extends State<_SpPlayer> {
                     child: SizedBox(width: unit(69), height: unit(69), child: Center(child:
                       loading && playing
                         ? SizedBox(width: unit(26), height: unit(26), child: CircularProgressIndicator(color: cs.surface, strokeWidth: 2.5))
-                        : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: cs.surface, size: unit(42))))));
+                        : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: const Color(0xFF091316), size: unit(44))))));
                 }),
               button(Icons.skip_next_rounded, 'Next', () => audioHandler.skipToNext(), size: 37),
               button(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded, 'Repeat', () {
@@ -6002,7 +6006,7 @@ class _SpPlayerState extends State<_SpPlayer> {
                   AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
                   _ => AudioServiceRepeatMode.none,
                 });
-              }, size: 24, color: repeat == AudioServiceRepeatMode.none ? muted : fg),
+              }, size: 24, color: repeat == AudioServiceRepeatMode.none ? fg.withOpacity(.9) : fg),
             ]);
           })),
       Positioned(left: 0, right: 0, top: h * .913, bottom: 0,
@@ -6038,7 +6042,7 @@ class _SpPlayerState extends State<_SpPlayer> {
             Text(title, style: xpT(13, w: FontWeight.w500, c: fg)),
           ]))));
     return LayoutBuilder(builder: (context, bounds) {
-      if (widget.look == 'classic' && !_queueOpen && bounds.maxHeight >= 620 && bounds.maxHeight / bounds.maxWidth >= 1.65) {
+      if (widget.look == 'classic' && !_queueOpen && bounds.maxHeight >= 560 && bounds.maxHeight / bounds.maxWidth >= 1.6) {
         return _classicPortrait(context, bounds);
       }
       final compact = bounds.maxHeight < 650;
