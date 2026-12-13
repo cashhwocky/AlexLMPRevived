@@ -2462,8 +2462,9 @@ class _XpPlayerBackdropState extends State<_XpPlayerBackdrop> {
     return FutureBuilder<Color?>(
       future: _color,
       builder: (context, snapshot) {
-        final seed = snapshot.data ?? cs.primary;
-        final tint = Color.lerp(cs.surface, seed, dark ? 0.36 : 0.13)!;
+        final seed = snapshot.data ?? const Color(0xFF2687A5);
+        final hsl = HSLColor.fromColor(seed);
+        final tint = dark ? hsl.withSaturation((hsl.saturation * .85).clamp(.12, .68)).withLightness(.13).toColor() : Color.lerp(cs.surface, seed, .13)!;
         return AnimatedContainer(
           duration: MediaQuery.of(context).disableAnimations
               ? Duration.zero : const Duration(milliseconds: 550),
@@ -2471,8 +2472,8 @@ class _XpPlayerBackdropState extends State<_XpPlayerBackdrop> {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [tint, Color.lerp(tint, cs.surface, 0.40)!, cs.surface],
-              stops: const [0.0, 0.60, 1.0],
+              colors: [tint, Color.lerp(tint, cs.surface, .36)!, Color.lerp(tint, cs.surface, .82)!],
+              stops: const [0.0, .58, 1.0],
             ),
           ),
         );
@@ -5911,6 +5912,112 @@ class _SpPlayerState extends State<_SpPlayer> {
     );
   }
 
+  // Portrait layout with fixed artwork-relative anchors. Short or wide
+  // screens keep the flexible layout below rather than overflowing.
+  Widget _classicPortrait(BuildContext context, BoxConstraints bounds) {
+    final t = widget.track;
+    final cs = context.cs;
+    final fg = cs.onSurface;
+    final muted = fg.withOpacity(.68);
+    final w = bounds.maxWidth;
+    final h = bounds.maxHeight;
+    final inset = w * .049;
+    final cover = min(w - 2 * inset, h * .46);
+    double unit(double x) => x * (w / 393).clamp(.85, 1.22);
+    Widget button(IconData glyph, String tip, VoidCallback action, {double size = 24, Color? color}) =>
+      IconButton(tooltip: tip, onPressed: action, iconSize: unit(size), padding: EdgeInsets.zero,
+        color: color ?? fg, icon: Icon(glyph));
+    Widget pill(IconData glyph, String label, VoidCallback tap) => Padding(
+      padding: EdgeInsets.only(right: unit(8)), child: Material(
+        color: fg.withOpacity(.09), borderRadius: BorderRadius.circular(22),
+        child: InkWell(borderRadius: BorderRadius.circular(22), onTap: tap,
+          child: Padding(padding: EdgeInsets.symmetric(horizontal: unit(15)), child: Row(
+            mainAxisSize: MainAxisSize.min, children: [
+              Icon(glyph, size: unit(21), color: fg), SizedBox(width: unit(8)),
+              Text(label, style: xpT(unit(14), w: FontWeight.w500, c: fg)),
+            ])))));
+    void styles() => showXpChoiceSheet(context, 'Player style', 'xp_player_look', 'classic', _xpPlayerLooks);
+    void openQueue() => setState(() => _queueOpen = true);
+    return Stack(children: [
+      Positioned(left: inset - 7, right: inset - 7, top: h * .018,
+        height: unit(51), child: Row(children: [
+          button(Icons.keyboard_arrow_down_rounded, 'Close', () => Navigator.maybePop(context), size: 26),
+          const Spacer(),
+          Material(color: Colors.black.withOpacity(.12), borderRadius: BorderRadius.circular(25),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(width: unit(44), height: unit(36), child: button(Icons.headphones_rounded, 'Sound settings', () => showXpToolsSheet(context), size: 18, color: muted)),
+              SizedBox(width: unit(44), height: unit(36), child: button(Icons.crop_square_rounded, 'Player style', styles, size: 18, color: muted)),
+            ])),
+          const Spacer(),
+          button(Icons.queue_music_rounded, 'Queue', openQueue, size: 24),
+          button(Icons.more_vert_rounded, 'More', () => _xpMoreSheet(context, t), size: 25),
+        ])),
+      Positioned(top: h * .106, left: (w-cover)/2, width: cover, height: cover,
+        child: _art(t, false, false)),
+      Positioned(left: inset, right: inset, top: h * .589, child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, children: [
+          GestureDetector(onTap: () => goToAlbum(context, t), child: Row(children: [
+            Flexible(child: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: xpT(unit(23), w: FontWeight.w800, c: fg, ls: -.4))),
+            SizedBox(width: unit(7)), Icon(Icons.chevron_right_rounded, color: muted, size: unit(24)),
+          ])),
+          SizedBox(height: unit(4)),
+          GestureDetector(onTap: () => goToArtist(context, t), child: Text(t.artist,
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(unit(15), w: FontWeight.w400, c: muted))),
+        ])),
+      Positioned(left: inset, right: 0, top: h * .679, height: unit(35),
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          pill(appState.isLiked(t.id) ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
+            appState.isLiked(t.id) ? 'Liked' : 'Like', () => appState.toggleLike(t.id)),
+          pill(Icons.lyrics_outlined, 'Lyrics', () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t)))),
+          pill(Icons.playlist_add_rounded, 'Save', () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t)),
+          pill(Icons.ios_share_rounded, 'Share', () => shareTrack(t)),
+          pill(Icons.graphic_eq_rounded, 'Sound', () => showXpToolsSheet(context)),
+        ])),
+      Positioned(left: inset, right: inset, top: h * .750, child: _SpSeek(track: t, slim: true)),
+      Positioned(left: inset - 8, right: inset - 8, top: h * .796, height: unit(70),
+        child: StreamBuilder<PlaybackState>(
+          stream: audioHandler.playbackState, initialData: audioHandler.playbackState.value,
+          builder: (context, snap) {
+            final shuffle = snap.data?.shuffleMode == AudioServiceShuffleMode.all;
+            final repeat = snap.data?.repeatMode ?? AudioServiceRepeatMode.none;
+            return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              button(Icons.shuffle_rounded, 'Shuffle', () => audioHandler.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all), size: 24, color: shuffle ? fg : muted),
+              button(Icons.skip_previous_rounded, 'Previous', () => audioHandler.skipToPrevious(), size: 37),
+              StreamBuilder<PlayerState>(stream: audioHandler.player.playerStateStream,
+                initialData: audioHandler.player.playerState, builder: (context, p) {
+                  final playing = p.data?.playing == true;
+                  final loading = p.data?.processingState == ProcessingState.loading || p.data?.processingState == ProcessingState.buffering;
+                  return Material(color: fg, shape: const CircleBorder(), child: InkWell(
+                    customBorder: const CircleBorder(), onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
+                    child: SizedBox(width: unit(69), height: unit(69), child: Center(child:
+                      loading && playing
+                        ? SizedBox(width: unit(26), height: unit(26), child: CircularProgressIndicator(color: cs.surface, strokeWidth: 2.5))
+                        : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: cs.surface, size: unit(42))))));
+                }),
+              button(Icons.skip_next_rounded, 'Next', () => audioHandler.skipToNext(), size: 37),
+              button(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded, 'Repeat', () {
+                audioHandler.setRepeatMode(switch (repeat) {
+                  AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+                  AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
+                  _ => AudioServiceRepeatMode.none,
+                });
+              }, size: 24, color: repeat == AudioServiceRepeatMode.none ? muted : fg),
+            ]);
+          })),
+      Positioned(left: 0, right: 0, top: h * .913, bottom: 0,
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: openQueue,
+          onVerticalDragEnd: (d) { if ((d.primaryVelocity ?? 0) < -60) openQueue(); },
+          child: Column(children: [
+            Container(width: unit(38), height: unit(4), decoration: BoxDecoration(
+              color: fg.withOpacity(.34), borderRadius: BorderRadius.circular(4))),
+            SizedBox(height: unit(16)),
+            Text(t.album.isNotEmpty ? t.album : 'Up next', maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: xpT(unit(13), w: FontWeight.w500, c: fg)),
+          ]))),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = widget.track;
@@ -5931,6 +6038,9 @@ class _SpPlayerState extends State<_SpPlayer> {
             Text(title, style: xpT(13, w: FontWeight.w500, c: fg)),
           ]))));
     return LayoutBuilder(builder: (context, bounds) {
+      if (widget.look == 'classic' && !_queueOpen && bounds.maxHeight >= 620 && bounds.maxHeight / bounds.maxWidth >= 1.65) {
+        return _classicPortrait(context, bounds);
+      }
       final compact = bounds.maxHeight < 650;
       final inset = compact ? 16.0 : 20.0;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -6046,7 +6156,8 @@ class _SpPlayerState extends State<_SpPlayer> {
 /// Seek bar from the Modern player: white line, end dot, round thumb.
 class _SpSeek extends StatefulWidget {
   final TrackItem track;
-  const _SpSeek({required this.track});
+  final bool slim;
+  const _SpSeek({required this.track, this.slim = false});
   @override
   State<_SpSeek> createState() => _SpSeekState();
 }
@@ -6068,7 +6179,7 @@ class _SpSeekState extends State<_SpSeek> {
         return Column(children: [
           LayoutBuilder(builder: (context, k) {
             final w = k.maxWidth;
-            final thumb = _drag != null ? 22.0 : 18.0;
+            final thumb = widget.slim ? (_drag == null ? 0.0 : 10.0) : (_drag != null ? 22.0 : 18.0);
             final x = v * (w - thumb);
             double at(Offset p) => (p.dx / w).clamp(0.0, 1.0);
             return GestureDetector(
@@ -6082,11 +6193,11 @@ class _SpSeekState extends State<_SpSeek> {
               },
               onTapUp: (d) => audioHandler.seek(Duration(milliseconds: (at(d.localPosition) * total).round())),
               child: SizedBox(
-                height: 28,
+                height: widget.slim ? 19 : 28,
                 child: Stack(alignment: Alignment.centerLeft, children: [
-                  Container(height: 4, decoration: BoxDecoration(color: fg.withOpacity(0.2), borderRadius: BorderRadius.circular(2))),
-                  Container(width: x + thumb / 2, height: 4, decoration: BoxDecoration(color: fg, borderRadius: BorderRadius.circular(2))),
-                  Positioned(right: 2, child: Container(width: 6, height: 6, decoration: BoxDecoration(color: fg, shape: BoxShape.circle))),
+                  Container(height: widget.slim ? 3.5 : 4, decoration: BoxDecoration(color: fg.withOpacity(0.2), borderRadius: BorderRadius.circular(2))),
+                  Container(width: x + thumb / 2, height: widget.slim ? 3.5 : 4, decoration: BoxDecoration(color: fg, borderRadius: BorderRadius.circular(2))),
+                  if (!widget.slim) Positioned(right: 2, child: Container(width: 6, height: 6, decoration: BoxDecoration(color: fg, shape: BoxShape.circle))),
                   Positioned(
                     left: x,
                     child: AnimatedContainer(
@@ -6102,9 +6213,9 @@ class _SpSeekState extends State<_SpSeek> {
           }),
           const SizedBox(height: 4),
           Row(children: [
-            Text(_f(shown), style: xpT(13.5, w: FontWeight.w500, c: fg.withOpacity(0.72))),
+            Text(_f(shown), style: xpT(widget.slim ? 12 : 13.5, w: FontWeight.w400, c: fg.withOpacity(0.72))),
             const Spacer(),
-            Text(_f(dur), style: xpT(13.5, w: FontWeight.w500, c: fg.withOpacity(0.72))),
+            Text(_f(dur), style: xpT(widget.slim ? 12 : 13.5, w: FontWeight.w400, c: fg.withOpacity(0.72))),
           ]),
         ]);
       },
