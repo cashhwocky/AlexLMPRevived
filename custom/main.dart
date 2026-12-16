@@ -108,6 +108,7 @@ Future<void> main() async {
   // YouTube Music sign-in state (read-only library).
   YouTubeMusic.prefs = await SharedPreferences.getInstance();
   unawaited(YouTubeMusic.refreshAccount());
+  unawaited(Tidal.init());
 
   // Bring back liked / playlisted YouTube Music songs from last time.
   try {
@@ -28113,9 +28114,8 @@ class AppIconStyle {
 
 const List<AppIconStyle> kAppIcons = [
   // Default: Bloom.
-  AppIconStyle('bloom', 'Bloom', [Color(0xFFD8CEF2)], Color(0xFF7667AA), null,
-      [Color(0xFF3D3258)], 'wave', 'Wave',
-      cookie: true, barScale: 1.08),
+  AppIconStyle('bloom', 'Pulse', [Color(0xFF171025), Color(0xFF080A16)], null, null,
+      [Color(0xFFC8B7FF), Color(0xFF74E8D3)], 'wave', 'Wave'),
   // Pixel: BIT / LMP with a cursor.
   AppIconStyle('pixel', 'Pixel', [Color(0xFF262426)], null, null,
       [Colors.white], 'pulse', 'Pulse', custom: 'pixel'),
@@ -28229,9 +28229,13 @@ class AppIconPainter extends CustomPainter {
       canvas.clipPath(Path()..addOval(full));
     }
     canvas.drawRect(full, _fill(s.bg, full));
-    if (s.key == 'bloom') {
-      // The original Bloom icon: lilac cookie with sound bars.
-      _oldPaint(canvas);
+    if (s.key == 'bloom' || s.key == 'bitlmp') {
+      final p = Paint()..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round
+        ..shader = const LinearGradient(colors: [Color(0xFFC8B7FF), Color(0xFF74E8D3)]).createShader(full);
+      final mark = Path()..moveTo(32, 69)..lineTo(48, 34)..quadraticBezierTo(54, 24, 60, 34)..lineTo(76, 69)
+        ..moveTo(42, 56)..lineTo(50, 56)..lineTo(55, 47)..lineTo(62, 63)..lineTo(69, 56);
+      canvas.drawPath(mark, p);
+      canvas.restore();
       return;
     }
     if (s.key == 'pixel') {

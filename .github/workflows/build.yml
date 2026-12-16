@@ -290,7 +290,7 @@ jobs:
           python3 custom/make_icons_extra.py app_build/android/app/src/main/res
           echo "extra icons done"
 
-      - name: Apply AlexLMP Revived 4-Bar Icon
+      - name: Apply AlexLMP Pulse adaptive icon
         run: |
           python3 - << 'PYEOF'
           import os, struct, zlib
@@ -313,10 +313,8 @@ jobs:
                   '<vector xmlns:android="http://schemas.android.com/apk/res/android" '
                   'android:width="108dp" android:height="108dp" '
                   'android:viewportWidth="108" android:viewportHeight="108">'
-                  f'<path android:pathData="M37,48 L37,60" android:strokeWidth="6.4" android:strokeLineCap="round" android:strokeColor="{b1}"/>'
-                  f'<path android:pathData="M48,39 L48,69" android:strokeWidth="6.4" android:strokeLineCap="round" android:strokeColor="{b2}"/>'
-                  f'<path android:pathData="M59,34 L59,74" android:strokeWidth="6.4" android:strokeLineCap="round" android:strokeColor="{b3}"/>'
-                  f'<path android:pathData="M70,45 L70,63" android:strokeWidth="6.4" android:strokeLineCap="round" android:strokeColor="{b4}"/>'
+                  f'<path android:pathData="M32,69 L48,34 Q54,24 60,34 L76,69" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeColor="{b1}"/>'
+                  f'<path android:pathData="M42,56 L50,56 L55,47 L62,63 L69,56" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeColor="{b3}"/>'
                   '</vector>\n'
               )
 
@@ -330,8 +328,8 @@ jobs:
               )
 
           # Original Crimson 4-Bar Icon (default + all aliases)
-          bg_xml = make_bg("#0A0A0D")
-          fg_xml = make_fg("#D4D4DC", "#FF2A5F", "#FFFFFF", "#FF2A5F")
+          bg_xml = make_bg("#171025")
+          fg_xml = make_fg("#C8B7FF", "#C8B7FF", "#74E8D3", "#74E8D3")
           for n in ("ic_launcher_background", "ic_alt_bloom_bg", "ic_alt_bitlmp_bg"):
               open(f"{R}/drawable/{n}.xml", "w").write(bg_xml)
           for n in ("ic_launcher_foreground", "ic_alt_bloom_fg", "ic_alt_bitlmp_fg"):
@@ -346,28 +344,24 @@ jobs:
 
           # Pure-Python PNG writer so legacy mipmap PNGs & Android installer also show Crimson 4-bar
           def write_png(path, size):
-              bg = (10, 10, 13, 255)
-              bars = [
-                  (0.28, 0.41, 0.59, (212, 212, 220, 255)),
-                  (0.42, 0.29, 0.71, (255, 42, 95, 255)),
-                  (0.56, 0.22, 0.78, (255, 255, 255, 255)),
-                  (0.70, 0.37, 0.63, (255, 42, 95, 255)),
+              bg = (23, 16, 37, 255)
+              paths = [
+                  ([(32,69),(48,34),(51,30),(54,29),(57,30),(60,34),(76,69)], (200,183,255,255), 3),
+                  ([(42,56),(50,56),(55,47),(62,63),(69,56)], (116,232,211,255), 2.5),
               ]
-              bw = 0.046
-              raw = bytearray()
+              def distance(x,y,a,b):
+                  dx,dy=b[0]-a[0],b[1]-a[1]
+                  f=max(0,min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)))
+                  return ((x-a[0]-f*dx)**2+(y-a[1]-f*dy)**2)**.5
+              raw=bytearray()
               for y in range(size):
                   raw.append(0)
-                  ny = (y + 0.5) / size
                   for x in range(size):
-                      nx = (x + 0.5) / size
-                      px = bg
-                      for cx, y0, y1, col in bars:
-                          if abs(nx - cx) <= bw and y0 <= ny <= y1:
-                              px = col
-                              break
-                          if (nx - cx)**2 + (ny - y0)**2 <= bw**2 or (nx - cx)**2 + (ny - y1)**2 <= bw**2:
-                              px = col
-                              break
+                      nx,ny=(x+.5)*108/size,(y+.5)*108/size
+                      px=bg
+                      for points,col,width in paths:
+                          if any(distance(nx,ny,a,b)<=width for a,b in zip(points,points[1:])):
+                              px=col
                       raw.extend(px)
               def chunk(t, d):
                   return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
@@ -382,7 +376,7 @@ jobs:
               write_png(f"{d}/ic_launcher.png", sz)
               write_png(f"{d}/ic_launcher_round.png", sz)
 
-          print("Applied Crimson 4-bar default icon (adaptive XML + all mipmap PNGs)")
+          print("Applied Pulse default icon (adaptive XML + all mipmap PNGs)")
           PYEOF
 
       - name: Configure Gradle for Android SDK 35
