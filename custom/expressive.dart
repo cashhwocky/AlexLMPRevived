@@ -884,7 +884,7 @@ class XpSongRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: Row(children: [
           if (leading != null) ...[leading!, const SizedBox(width: 10)],
-          XpShaped(shape: shape, size: 52, child: xpTrackArt(track)),
+          ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(width: 46, height: 46, child: xpTrackArt(track))),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -893,7 +893,7 @@ class XpSongRow extends StatelessWidget {
                 Text(track.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: xpT(15.5, c: playing ? cs.primary : cs.onSurface)),
+                    style: xpT(14.5, w: FontWeight.w600, c: playing ? cs.primary : cs.onSurface)),
                 const SizedBox(height: 2),
                 Text(subtitle ?? track.artist,
                     maxLines: 1,
@@ -969,9 +969,9 @@ class _XpEqBarsState extends State<XpEqBars> with SingleTickerProviderStateMixin
 Widget xpSection(BuildContext context, String title, {String? action, VoidCallback? onAction}) {
   final cs = context.cs;
   return Padding(
-    padding: const EdgeInsets.fromLTRB(20, 22, 12, 10),
+    padding: const EdgeInsets.fromLTRB(17, 24, 17, 12),
     child: Row(children: [
-      Expanded(child: Text(title, style: xpT(19, w: FontWeight.w700))),
+      Expanded(child: Text(title, style: xpT(20, w: FontWeight.w700, ls: -.4))),
       if (action != null)
         XpPress(
           onTap: onAction,
@@ -1833,15 +1833,16 @@ class _XpSearchPageState extends State<XpSearchPage> {
     return Column(
       children: [
         SizedBox(height: top + 10),
+        Padding(padding: const EdgeInsets.fromLTRB(18, 4, 18, 12), child: Align(alignment: Alignment.centerLeft, child: Text('Search', style: xpT(30, w: FontWeight.w700, ls: -.8)))),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeOutBack,
-            height: 58,
+            height: 50,
             decoration: BoxDecoration(
               color: _focus.hasFocus ? cs.surfaceContainerHighest : cs.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(29),
+              borderRadius: BorderRadius.circular(11),
             ),
             child: Row(children: [
               if (widget.back)
@@ -2077,7 +2078,7 @@ class _XpSearchPageState extends State<XpSearchPage> {
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('TOP RESULT', style: xpT(11.5, c: cs.onPrimaryContainer.withOpacity(0.8), ls: 0.8, w: FontWeight.w800)),
+                      Text('Top result', style: xpT(11.5, c: cs.onPrimaryContainer.withOpacity(0.8), ls: 0.8, w: FontWeight.w800)),
                       Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                           style: xpT(24, c: cs.onPrimaryContainer, w: FontWeight.w800)),
                       Text('Artist', style: xpT(13, c: cs.onPrimaryContainer.withOpacity(0.8))),
@@ -3579,6 +3580,8 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
     return null;
   }
 
+  String _sourceFilter = 'All';
+
   Widget _cover(double size) {
     final cs = context.cs;
     switch (widget.kind) {
@@ -3671,6 +3674,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
       listenable: Listenable.merge([appState, LibraryStore.revision, OfflineStore.revision, xpNowPlaying, Tidal.favRevision, Tidal.favoritesLoading, Tidal.favoritesError]),
       builder: (context, _) {
         var tracks = _tracks;
+        if (widget.kind == XpCollKind.liked && _sourceFilter != 'All') tracks = tracks.where((t) => _sourceFilter == 'Tidal' ? t.isTidal : _sourceFilter == 'YouTube Music' ? t.isYouTube : t.isLocal).toList();
         if (_filter.isNotEmpty) {
           final f = _filter.toLowerCase();
           tracks = tracks.where((t) => t.title.toLowerCase().contains(f) || t.artist.toLowerCase().contains(f)).toList();
@@ -3722,54 +3726,23 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
             ),
             ListView.builder(
               controller: _sc,
-              padding: EdgeInsets.only(top: isAlbum ? 0 : top + 56, bottom: 120 + MediaQuery.of(context).padding.bottom),
+              padding: EdgeInsets.only(top: top + 56, bottom: 120 + MediaQuery.of(context).padding.bottom),
               itemCount: tracks.length + 1 + (isAlbum && (_page?.shelves.isNotEmpty ?? false) ? 1 : 0),
               itemBuilder: (context, i) {
                 if (i == 0) {
                   return Column(children: [
-                    if (isAlbum)
-                      SizedBox(width: double.infinity, height: min(420.0, MediaQuery.of(context).size.width),
-                        child: Stack(fit: StackFit.expand, children: [
-                          _cover(MediaQuery.of(context).size.width),
-                          DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-                            begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                            colors: [Colors.transparent, cs.surface], stops: const [0.60, 1.0]))),
-                        ]))
-                    else
-                      XpPopIn(child: _cover(min(260.0, MediaQuery.of(context).size.width - 120))),
-                    const SizedBox(height: 18),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Text(_title.isEmpty ? ' ' : _title,
-                          textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis,
-                          style: xpT(26, w: FontWeight.w700, h: 1.15)),
-                    ),
-                    if (sub.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
-                        child: GestureDetector(
-                          onTap: isAlbum && _page?.artistUrl != null
-                              ? () => Navigator.of(context)
-                                  .push(xpRoute(XpArtistPage(url: _page!.artistUrl!, name: _page!.artist)))
-                              : null,
-                          child: Text(sub, textAlign: TextAlign.center,
-                              style: xpT(15, w: FontWeight.w600, c: cs.onSurface)),
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-                      child: isAlbum && _page != null
-                          ? ReleaseDateText(
-                              title: _title,
-                              artist: _page!.artist,
-                              year: _page!.year,
-                              style: xpT(13, w: FontWeight.w500, c: cs.onSurfaceVariant),
-                            )
-                          : Text(loading ? 'Loading…' : info,
-                              style: xpT(13, w: FontWeight.w500, c: cs.onSurfaceVariant)),
-                    ),
-                    if (isAlbum && _page != null)
-                      Text(info, style: xpT(13, w: FontWeight.w500, c: cs.onSurfaceVariant)),
+                    Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 16), child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                      ClipRRect(borderRadius: BorderRadius.circular(10), child: _cover(min(134.0, MediaQuery.of(context).size.width * .35))),
+                      const SizedBox(width: 16),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(widget.kind == XpCollKind.liked ? 'Your collection' : isAlbum || _tdType == 'album' ? 'Album' : _tdType == 'artist' ? 'Artist' : 'Playlist', style: xpT(12, c: cs.onSurfaceVariant)),
+                        const SizedBox(height: 5),
+                        Text(_title, maxLines: 3, overflow: TextOverflow.ellipsis, style: xpT(26, w: FontWeight.w700, h: 1.12)),
+                        if (sub.isNotEmpty) GestureDetector(onTap: isAlbum && _page?.artistUrl != null ? () => Navigator.of(context).push(xpRoute(XpArtistPage(url: _page!.artistUrl!, name: _page!.artist))) : null, child: Text(sub, maxLines: 2, style: xpT(13, c: cs.onSurfaceVariant))),
+                        const SizedBox(height: 7), Text(loading ? 'Loading…' : info, style: xpT(12, c: cs.onSurfaceVariant)),
+                        if (isAlbum && _page != null) ReleaseDateText(title: _title, artist: _page!.artist, year: _page!.year, style: xpT(12, c: cs.onSurfaceVariant)),
+                      ])),
+                    ])),
                     if (tidalLikes && Tidal.status.value.signedIn) ...[
                       if (Tidal.favoritesLoading.value) Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 0), child: Column(children: [
                         const LinearProgressIndicator(minHeight: 2), const SizedBox(height: 6),
@@ -3778,6 +3751,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                       if (Tidal.favoritesError.value != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text(Tidal.favoritesError.value!, style: xpT(12, c: cs.onSurfaceVariant))),
                       if (!Tidal.favoritesLoading.value) TextButton.icon(onPressed: () { unawaited(Tidal.favorites().then((_) {}, onError: (Object e, StackTrace st) {})); }, icon: const Icon(Icons.refresh_rounded, size: 18), label: const Text('Sync Tidal favorites')),
                     ],
+                    if (widget.kind == XpCollKind.liked) SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [for (final label in const ['All','Tidal','YouTube Music','Local']) spChip(context, label, _sourceFilter == label, () => setState(() => _sourceFilter = label))])),
                     const SizedBox(height: 18),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -4065,8 +4039,8 @@ class _XpArtistPageState extends State<XpArtistPage> {
               builder: (context, _) => ListView(
                 padding: EdgeInsets.only(bottom: 140 + MediaQuery.of(context).padding.bottom),
                 children: [
-                  SizedBox(
-                    height: w * 0.95,
+                  Padding(padding: EdgeInsets.fromLTRB(16, top + 54, 16, 6), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: SizedBox(
+                    height: min(w * .69, 300.0),
                     child: Stack(fit: StackFit.expand, children: [
                       xpUrlArt(xpHiRes(thumb), icon: Icons.person_rounded),
                       DecoratedBox(
@@ -4085,7 +4059,7 @@ class _XpArtistPageState extends State<XpArtistPage> {
                         bottom: 10,
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(p?.name ?? widget.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                              style: xpT(36, w: FontWeight.w700, h: 1.05, c: Colors.white).copyWith(shadows: const [
+                              style: xpT(32, w: FontWeight.w700, h: 1.05, c: Colors.white).copyWith(shadows: const [
                                 Shadow(color: Colors.black54, blurRadius: 20),
                               ])),
                           if (followers != null && followers.isNotEmpty)
@@ -4093,7 +4067,7 @@ class _XpArtistPageState extends State<XpArtistPage> {
                         ]),
                       ),
                     ]),
-                  ),
+                  ))),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Row(children: [
@@ -4436,6 +4410,8 @@ class XpSettingsPage extends StatelessWidget {
                       () => showXpToolsSheet(context, focusSleep: true)),
                   xpSettingsRow(context, Icons.contrast_rounded, 'Appearance', xpLightMode ? 'Light' : 'Dark',
                       () => _open(context, 'Appearance', _appearance)),
+                  xpSettingsRow(context, Icons.insights_rounded, 'Listening statistics', 'History and listening activity', () => Navigator.of(context).push(xpRoute(const XpStatsPage()))),
+                  xpSettingsRow(context, Icons.sync_rounded, 'Sync favorites', 'Refresh your Tidal library', () async { try { await Tidal.favorites(); if(context.mounted)xpSnack(context,'Favorites refreshed'); }catch(e){if(context.mounted)xpSnack(context,xpErrorText(e));} }),
                   xpSettingsRow(context, Icons.download_outlined, 'Downloads & storage',
                       '${OfflineStore.count} songs · ${OfflineStore.formatBytes(OfflineStore.totalBytes)}',
                       () => _open(context, 'Downloads & storage', _storage)),
@@ -4518,6 +4494,11 @@ class XpSettingsPage extends StatelessWidget {
               _xpPlayerLooks.firstWhere((option) => option.$1 == _xpPlayerLook).$2,
               () => showXpChoiceSheet(context, 'Now playing style', 'xp_player_look',
                   'revived', _xpPlayerLooks)),
+        ]),
+        xpSettingsGroup(context, 'Home', [
+          xpSettingsToggle(context, Icons.history_rounded, 'Recently played', 'Show recent music on Home', appState.b('revived_home_recent',true), (v)=>appState.setB('revived_home_recent',v)),
+          xpSettingsToggle(context, Icons.repeat_rounded, 'Your rotation', 'Show listening history tracks', appState.b('revived_home_rotation',true), (v)=>appState.setB('revived_home_rotation',v)),
+          xpSettingsToggle(context, Icons.favorite_outline_rounded, 'Tidal favorites shelf', 'Show your Tidal favorites on Home', appState.b('revived_home_tidal',true), (v)=>appState.setB('revived_home_tidal',v)),
         ]),
         xpSettingsGroup(context, 'Start', [
           xpSettingsRow(context, Icons.start_rounded, 'Open the app on',
@@ -5010,7 +4991,7 @@ class SpCard extends StatelessWidget {
             height: size,
             decoration: BoxDecoration(
               shape: round ? BoxShape.circle : BoxShape.rectangle,
-              borderRadius: round ? null : BorderRadius.circular(6),
+              borderRadius: round ? null : BorderRadius.circular(8),
               color: cs.surfaceContainerHigh,
             ),
             clipBehavior: Clip.antiAlias,
@@ -5035,7 +5016,7 @@ class SpCard extends StatelessWidget {
                     ),
                   ]),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: round ? TextAlign.center : TextAlign.start,
               style: xpT(13.5, w: FontWeight.w600)),
           if (sub.isNotEmpty)
@@ -5127,6 +5108,7 @@ class SpHomePage extends StatefulWidget {
 class _SpHomePageState extends State<SpHomePage> {
   late Future<List<YtShelf>> _feed;
   bool _lastYtSignedIn = false;
+  int _homeSection = 0;
 
   Future<List<YtShelf>> _loadFeed() => YouTubeMusic.homeFeed().catchError((Object e) {
     xpLastFeedError = xpErrorText(e);
@@ -5164,7 +5146,7 @@ class _SpHomePageState extends State<SpHomePage> {
   Widget build(BuildContext context) {
     final cs = context.cs;
     return ListenableBuilder(
-      listenable: Listenable.merge([appState, ytAccount, LibraryStore.revision, Tidal.status, Tidal.favRevision, Tidal.favoritesLoading]),
+      listenable: Listenable.merge([appState, ytAccount, LibraryStore.revision, Tidal.status, Tidal.favRevision, Tidal.favoritesLoading, audioHandler.libraryRevision, xpNowPlaying]),
       builder: (context, _) {
         final tidalOnly = spTidalFirst();
         final yt = appState.homeMode == 'youtube' || tidalOnly;
@@ -5191,49 +5173,36 @@ class _SpHomePageState extends State<SpHomePage> {
                 children: [
                   Padding(padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 9, 12),
                     child: Row(children: [
-                      Container(width: 27, height: 27, decoration: BoxDecoration(
-                        color: const Color(0xFF9C79DF), borderRadius: BorderRadius.circular(9)),
-                        child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 20)),
+                      AnimatedAppIcon(style: appIconStyle(), size: 30),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('AlexLMP', style: xpT(23, w: FontWeight.w800, ls: -.65))),
-                      spAction(context, Icons.insights_rounded, 'Your stats', () => Navigator.of(context).push(xpRoute(const XpStatsPage()))),
+                      Expanded(child: Text('AlexLMP', style: xpT(23, w: FontWeight.w700, ls: -.65))),
+                      spAction(context, Icons.history_rounded, 'History', () => _openHistory(context)),
                       spAction(context, Icons.account_circle_outlined, 'Settings and accounts', () => Navigator.of(context).push(xpRoute(const XpSettingsPage()))),
                     ])),
-                  SizedBox(
-                    height: 36,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 0),
-                      children: [
-                        spChip(context, 'For you', yt, () => appState.setStr('home_mode', 'youtube')),
-                        spChip(context, 'On this phone', !yt, () => appState.setStr('home_mode', 'local')),
-                        if (yt) for (final mood in const ['Chill', 'Focus', 'Workout', 'Sleep', 'New releases'])
-                          spChip(context, mood, false, () => Navigator.of(context).push(xpRoute(Scaffold(body: XpSearchPage(back: true, initialQuery: '$mood music', initialFilter: 0))))),
-                      ],
-                    ),
-                  ),
-                  Padding(padding: const EdgeInsets.fromLTRB(18, 18, 18, 5), child: Text('Your sound', style: xpT(29, w: FontWeight.w800, ls: -1))),
-                  Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 12), child: Text('Pick up where you left off', style: xpT(14, c: cs.onSurfaceVariant, w: FontWeight.w400))),
-                  if (Tidal.status.value.signedIn) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Material(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(19), child: ListTile(leading: Icon(Icons.favorite_rounded, color: cs.primary), title: const Text('Tidal favorites'), subtitle: Text(Tidal.favoritesLoading.value ? 'Syncing · ${Tidal.cachedFavorites?.length ?? 0} tracks' : '${Tidal.cachedFavorites?.length ?? 0} tracks'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => tidalOpen(context, 'favorites:', 'Tidal favorites')))),
-                  const SizedBox(height: 4),
-                  if (yt && !tidalOnly) Padding(padding: const EdgeInsets.only(top: 14), child: spAccountBanner(context)),
-                  if (yt && tidalOnly) Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                    child: OutlinedButton.icon(onPressed: () => spOpenSearch(context), icon: const Icon(Icons.search_rounded), label: const Text('Explore Tidal'))),
-                  if (yt && !tidalOnly) ..._yt(context, shelves, snap.connectionState == ConnectionState.waiting),
-                  ..._recent(context),
-                  ValueListenableBuilder<TidalStatus>(
-                    valueListenable: Tidal.status,
-                    builder: (context, st, _) {
-                      final fav = Tidal.cachedFavorites ?? const <TrackItem>[];
-                      if (!st.signedIn || fav.isEmpty) return const SizedBox.shrink();
-                      final list = fav.take(20).toList();
-                      return spShelf(context, 'From your TIDAL', [
-                        for (var i = 0; i < list.length; i++)
-                          SpCard(art: xpTrackArt(list[i]), title: list[i].title, sub: list[i].artist, onTap: () => xpPlay(list, i),
-                              onLongPress: () => showXpTrackMenu(context, list[i])),
-                      ], onViewAll: () => tidalOpen(context, 'favorites:', 'TIDAL favorites'));
-                    },
-                  ),
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 17), child: Row(children: [
+                    for (final (i, label) in const ['For you', 'Discover', 'New releases'].indexed)
+                      Expanded(child: InkWell(onTap: () => setState(() => _homeSection = i),
+                        child: Container(padding: const EdgeInsets.only(top: 8, bottom: 12), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _homeSection == i ? cs.primary : cs.outlineVariant, width: 2))), child: Text(label, textAlign: TextAlign.center, style: xpT(13, w: _homeSection == i ? FontWeight.w700 : FontWeight.w500, c: _homeSection == i ? cs.onSurface : cs.onSurfaceVariant))))),
+                  ])),
+                  if (_homeSection == 0) ...[
+                    if (appState.b('revived_home_recent', true)) ..._revivedRecent(context),
+                    Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: ListTile(contentPadding: EdgeInsets.zero,
+                      leading: Container(width: 45, height: 45, decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(7)), child: Icon(Icons.favorite_rounded, color: cs.onPrimaryContainer)),
+                      title: const Text('Liked songs'), subtitle: Text('${xpLikedTracks().length} tracks${Tidal.favoritesLoading.value ? ' · Syncing' : ''}'),
+                      trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.of(context).push(xpRoute(const XpCollectionPage.liked())))),
+                    if (appState.b('revived_home_rotation', true)) ..._revivedRotation(context),
+                  ],
+                  if (_homeSection != 0 && tidalOnly)
+                    Padding(padding: const EdgeInsets.all(18), child: OutlinedButton.icon(onPressed: () => spOpenSearch(context), icon: const Icon(Icons.search_rounded), label: Text(_homeSection == 1 ? 'Discover on Tidal' : 'Search Tidal releases'))),
+                  if (yt && !tidalOnly) ...[
+                    spAccountBanner(context),
+                    ..._yt(context, _homeSection == 2 ? shelves.where((s) => RegExp('new|release', caseSensitive: false).hasMatch(s.title)).toList() : shelves, snap.connectionState == ConnectionState.waiting),
+                  ],
+                  if (_homeSection == 0 && Tidal.status.value.signedIn && (Tidal.cachedFavorites?.isNotEmpty ?? false) && appState.b('revived_home_tidal', true))
+                    spShelf(context, 'From your Tidal', [
+                      for (final t in Tidal.cachedFavorites!.take(12))
+                        SpCard(art: xpTrackArt(t), title: t.title, sub: t.artist, onTap: () { final list = Tidal.cachedFavorites ?? const <TrackItem>[]; final i=list.indexWhere((x)=>x.id==t.id); if(i>=0)xpPlay(list,i); }),
+                    ], onViewAll: () => tidalOpen(context, 'favorites:', 'Tidal favorites')),
                   if (!yt) ..._local(context),
                 ],
               ),
@@ -5242,6 +5211,36 @@ class _SpHomePageState extends State<SpHomePage> {
         );
       },
     );
+  }
+
+  List<TrackItem> _historyTracks() {
+    final seen = <String>{};
+    final list = <TrackItem>[];
+    for(final id in appState.recent){final t=audioHandler.trackById(id);if(t!=null&&seen.add(t.id))list.add(t);}
+    return list;
+  }
+  void _openHistory(BuildContext context) {
+    Navigator.of(context).push(xpRoute(XpCollectionPage.custom(title: 'Listening history', tracks: _historyTracks())));
+  }
+  List<Widget> _revivedRecent(BuildContext context) {
+    final list = _historyTracks().take(6).toList();
+    if (list.isEmpty) return const [];
+    return [
+      xpSection(context, 'Recently played', action: 'See all', onAction: () => _openHistory(context)),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: GridView.builder(
+        padding: EdgeInsets.zero, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 10, childAspectRatio: .73),
+        itemCount: list.length, itemBuilder: (context, i) => LayoutBuilder(builder: (context, box) =>
+          SpCard(art: xpTrackArt(list[i]), title: list[i].title, sub: list[i].artist, size: box.maxWidth,
+            onTap: () => xpPlay(list, i), onLongPress: () => showXpTrackMenu(context, list[i]))),
+      )),
+    ];
+  }
+  List<Widget> _revivedRotation(BuildContext context) {
+    final list = _historyTracks().take(4).toList();
+    if (list.isEmpty) return const [];
+    return [xpSection(context, 'Your rotation', action: 'Play all', onAction: () => xpPlay(list, 0)),
+      for (var i = 0; i < list.length; i++) XpSongRow(track: list[i], onTap: () => xpPlay(list, i))];
   }
 
   List<Widget> _recent(BuildContext context) {
@@ -5651,6 +5650,8 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
               onBack: widget.kind == null ? null : () => Navigator.maybePop(context),
             ),
           ),
+          if (widget.kind == null)
+            SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16,6,16,12),child: Material(color:cs.surfaceContainerHigh,borderRadius:BorderRadius.circular(13),child:ListTile(leading:Container(width:56,height:56,decoration:BoxDecoration(color:cs.primaryContainer,borderRadius:BorderRadius.circular(8)),child:Icon(Icons.favorite_rounded,color:cs.onPrimaryContainer,size:28)),title:Text('Liked songs',style:xpT(18,w:FontWeight.w700)),subtitle:Text('${xpLikedTracks().length} tracks · All services'),trailing:const Icon(Icons.chevron_right_rounded),onTap:()=>Navigator.of(context).push(xpRoute(const XpCollectionPage.liked())))))),
           if (widget.kind == null)
             SliverToBoxAdapter(child: SizedBox(height: 36, child: ValueListenableBuilder<TidalStatus>(
               valueListenable: Tidal.status,

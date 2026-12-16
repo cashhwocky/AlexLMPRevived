@@ -328,8 +328,8 @@ jobs:
               )
 
           # Original Crimson 4-Bar Icon (default + all aliases)
-          bg_xml = make_bg("#171025")
-          fg_xml = make_fg("#C8B7FF", "#C8B7FF", "#74E8D3", "#74E8D3")
+          bg_xml = make_bg("#141315")
+          fg_xml = make_fg("#FF987A", "#FF987A", "#FFFFFF", "#FFFFFF")
           for n in ("ic_launcher_background", "ic_alt_bloom_bg", "ic_alt_bitlmp_bg"):
               open(f"{R}/drawable/{n}.xml", "w").write(bg_xml)
           for n in ("ic_launcher_foreground", "ic_alt_bloom_fg", "ic_alt_bitlmp_fg"):
@@ -343,11 +343,12 @@ jobs:
           open(f"{R}/mipmap-anydpi-v26/ic_alt_bitlmp.xml", "w").write(make_adaptive("ic_alt_bitlmp_bg", "ic_alt_bitlmp_fg"))
 
           # Pure-Python PNG writer so legacy mipmap PNGs & Android installer also show Crimson 4-bar
-          def write_png(path, size):
-              bg = (23, 16, 37, 255)
+          def write_png(path, size, bg_hex="#141315", fg_hex="#FF987A", wave_hex="#FFFFFF"):
+              def rgba(h): return tuple(bytes.fromhex(h.lstrip("#"))) + (255,)
+              bg = rgba(bg_hex)
               paths = [
-                  ([(32,69),(48,34),(51,30),(54,29),(57,30),(60,34),(76,69)], (200,183,255,255), 3),
-                  ([(42,56),(50,56),(55,47),(62,63),(69,56)], (116,232,211,255), 2.5),
+                  ([(32,69),(48,34),(51,30),(54,29),(57,30),(60,34),(76,69)], rgba(fg_hex), 3),
+                  ([(42,56),(50,56),(55,47),(62,63),(69,56)], rgba(wave_hex), 2.5),
               ]
               def distance(x,y,a,b):
                   dx,dy=b[0]-a[0],b[1]-a[1]
@@ -370,11 +371,19 @@ jobs:
               with open(path, "wb") as f:
                   f.write(data)
 
+          variants = [("bloom", "#141315", "#FF987A", "#FFFFFF"), ("sunset", "#F57954", "#26191A", "#FFFFFF"), ("white", "#E6DED8", "#282324", "#282324"), ("classic", "#14192C", "#A8BBFF", "#FFFFFF"), ("aurora", "#C9B8ED", "#3A2D53", "#3A2D53"), ("ocean", "#152E35", "#86DDDF", "#D4FFFF")]
+          for key,bg,fg,wave in variants:
+              stem = "ic_alt_" + key
+              open(f"{R}/drawable/{stem}_bg.xml", "w").write(make_bg(bg))
+              open(f"{R}/drawable/{stem}_fg.xml", "w").write(make_fg(fg,fg,wave,wave))
+              open(f"{R}/mipmap-anydpi-v26/{stem}.xml", "w").write(make_adaptive(stem+"_bg",stem+"_fg"))
           for folder, sz in [("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)]:
               d = f"{R}/{folder}"
               os.makedirs(d, exist_ok=True)
               write_png(f"{d}/ic_launcher.png", sz)
               write_png(f"{d}/ic_launcher_round.png", sz)
+              for key,bg,fg,wave in variants:
+                  write_png(f"{d}/ic_alt_{key}.png", sz,bg,fg,wave)
 
           print("Applied Pulse default icon (adaptive XML + all mipmap PNGs)")
           PYEOF

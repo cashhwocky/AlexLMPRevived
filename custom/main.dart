@@ -28138,8 +28138,7 @@ class AppIconStyle {
 
 const List<AppIconStyle> kAppIcons = [
   // Default: Bloom.
-  AppIconStyle('bloom', 'Pulse', [Color(0xFF171025), Color(0xFF080A16)], null, null,
-      [Color(0xFFC8B7FF), Color(0xFF74E8D3)], 'wave', 'Wave'),
+  AppIconStyle('bloom', 'Dark', [Color(0xFF141315)], null, null, [Color(0xFFFF987A), Color(0xFFFFFFFF)], 'wave', 'Wave'),
   // Pixel: BIT / LMP with a cursor.
   AppIconStyle('pixel', 'Pixel', [Color(0xFF262426)], null, null,
       [Colors.white], 'pulse', 'Pulse', custom: 'pixel'),
@@ -28149,14 +28148,11 @@ const List<AppIconStyle> kAppIcons = [
   // Full-bleed: the colour fills the whole icon (no circle inside a
   // square), so it looks right in any launcher shape.
   // Default: Material You lilac, dark bars on a purple cookie.
-  AppIconStyle('classic', 'Classic', [Color(0xFF101830)], null, null,
-      [Color(0xFF567CFF)], 'bounce', 'Bounce'),
+  AppIconStyle('classic', 'Midnight', [Color(0xFF14192C)], null, null, [Color(0xFFA8BBFF), Color(0xFFFFFFFF)], 'wave', 'Wave'),
   AppIconStyle('midnight', 'Midnight', [Color(0xFF000000)], null, null,
       [Color(0xFFFFFFFF)], 'wave', 'Wave'),
-  AppIconStyle('sunset', 'Sunset', [Color(0xFFFF8A3D), Color(0xFFE8407A)],
-      null, null, [Color(0xFFFFD27A), Color(0xFFFFFFFF)], 'rise', 'Rise'),
-  AppIconStyle('aurora', 'Aurora', [Color(0xFF0B2430)], null, null,
-      [Color(0xFF3CF2C0), Color(0xFF8A6CFF)], 'wave', 'Wave'),
+  AppIconStyle('sunset', 'Sunset', [Color(0xFFF57954)], null, null, [Color(0xFF26191A), Color(0xFFFFFFFF)], 'wave', 'Wave'),
+  AppIconStyle('aurora', 'Lavender', [Color(0xFFC9B8ED)], null, null, [Color(0xFF3A2D53), Color(0xFF3A2D53)], 'wave', 'Wave'),
   AppIconStyle('neon', 'Neon', [Color(0xFF07000F)], null, null,
       [Color(0xFFFF2BD6), Color(0xFF2BE8FF)], 'pulse', 'Pulse'),
   AppIconStyle('mint', 'Mint', [Color(0xFFDFF7EA)], null, null,
@@ -28165,10 +28161,8 @@ const List<AppIconStyle> kAppIcons = [
       [Color(0xFFFFB03A), Color(0xFFFF3D2E)], 'rise', 'Rise'),
   AppIconStyle('gold', 'Gold', [Color(0xFF1A160C)], null, null,
       [Color(0xFFF8E3A3), Color(0xFFC9962E)], 'glow', 'Shine'),
-  AppIconStyle('ocean', 'Ocean', [Color(0xFF0B3D91), Color(0xFF1CB5E0)],
-      null, null, [Color(0xFFFFFFFF)], 'spin', 'Orbit'),
-  AppIconStyle('white', 'White', [Color(0xFFFFFFFF)], null, null,
-      [Color(0xFF111318)], 'bounce', 'Bounce'),
+  AppIconStyle('ocean', 'Ocean', [Color(0xFF152E35)], null, null, [Color(0xFF86DDDF), Color(0xFFD4FFFF)], 'wave', 'Wave'),
+  AppIconStyle('white', 'Monochrome', [Color(0xFFE6DED8)], null, null, [Color(0xFF282324), Color(0xFF282324)], 'wave', 'Wave'),
   // More icons, all drawn in code (no image files).
   AppIconStyle('prism', 'Prism', [Color(0xFF1B0B3B), Color(0xFF0F4C81)],
       null, null, [Color(0xFFFF7AD9), Color(0xFF7AF0FF)], 'wave', 'Wave'),
@@ -28253,12 +28247,13 @@ class AppIconPainter extends CustomPainter {
       canvas.clipPath(Path()..addOval(full));
     }
     canvas.drawRect(full, _fill(s.bg, full));
-    if (s.key == 'bloom' || s.key == 'bitlmp') {
+    if (const ['bloom','bitlmp','sunset','white','classic','aurora','ocean'].contains(s.key)) {
       final p = Paint()..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round
-        ..shader = const LinearGradient(colors: [Color(0xFFC8B7FF), Color(0xFF74E8D3)]).createShader(full);
-      final mark = Path()..moveTo(32, 69)..lineTo(48, 34)..quadraticBezierTo(54, 24, 60, 34)..lineTo(76, 69)
-        ..moveTo(42, 56)..lineTo(50, 56)..lineTo(55, 47)..lineTo(62, 63)..lineTo(69, 56);
+        ..color = s.bars.first;
+      final mark = Path()..moveTo(32, 69)..lineTo(48, 34)..quadraticBezierTo(54, 24, 60, 34)..lineTo(76, 69);
       canvas.drawPath(mark, p);
+      p.color = s.bars.last; p.strokeWidth = 5;
+      canvas.drawPath(Path()..moveTo(42,56)..lineTo(50,56)..lineTo(55,47)..lineTo(62,63)..lineTo(69,56),p);
       canvas.restore();
       return;
     }
