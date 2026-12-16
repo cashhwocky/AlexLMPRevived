@@ -79,7 +79,8 @@ object TidalBridge {
                     "artists" -> artists()
                     "artistTracks" -> artistTracks(call.argument<String>("id") ?: "")
                     "search" -> search(call.argument<String>("query") ?: "")
-                    "stream" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS")
+                    "stream" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS")["url"]
+                    "streamInfo" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS")
                     "like" -> like(call.argument<String>("id") ?: "", call.argument<Boolean>("like") ?: true)
                     "favoriteIds" -> favoriteIds()
                     "favorite" -> favorite(call.argument<String>("type") ?: "", call.argument<String>("id") ?: "", call.argument<Boolean>("on") ?: true)
@@ -420,8 +421,8 @@ object TidalBridge {
     }
 
     /** A direct, playable URL for the song (FLAC for Lossless, AAC for High). */
-    private fun stream(id: String, quality: String): String {
-        val tries = if (quality == "HIGH") listOf("HIGH", "LOW") else listOf(quality, "LOSSLESS", "HIGH", "LOW")
+    private fun stream(id: String, quality: String): Map<String, Any?> {
+        val tries = when (quality) { "LOW" -> listOf("LOW"); "HIGH" -> listOf("HIGH", "LOW"); else -> listOf(quality, "LOSSLESS", "HIGH", "LOW") }
         var last = "No stream"
         for (q in tries.distinct()) {
             val r = try {
@@ -431,12 +432,20 @@ object TidalBridge {
                 last = e.message ?: last
                 continue
             }
-            if (r.optString("assetPresentation") == "PREVIEW") last = "TIDAL only gave a preview (is your subscription active?)"
+            if (r.optString("assetPresentation") == "PREVIEW") { last = "TIDAL only gave a preview (is your subscription active?)"; continue }
             if (r.optString("manifestMimeType") != "application/vnd.tidal.bts") continue
             val manifest = JSONObject(String(Base64.decode(r.optString("manifest"), Base64.DEFAULT)))
             if (manifest.optString("encryptionType", "NONE") != "NONE") continue
             val url = manifest.optJSONArray("urls")?.optString(0)
-            if (!url.isNullOrEmpty()) return url
+            if (!url.isNullOrEmpty()) {
+                fun field(name: String): Int? = r.optInt(name, manifest.optInt(name, 0)).takeIf { it > 0 }
+                return mapOf("url" to url, "requested" to quality,
+                    "quality" to r.optString("audioQuality").takeIf { it.isNotBlank() },
+                    "codec" to manifest.optString("codecs").takeIf { it.isNotBlank() },
+                    "mime" to manifest.optString("mimeType").takeIf { it.isNotBlank() },
+                    "sampleRate" to field("sampleRate"), "bitDepth" to field("bitDepth"),
+                    "bitrate" to field("bitrate"), "channels" to field("channels"))
+            }
         }
         throw IOException(last)
     }

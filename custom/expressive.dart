@@ -36,7 +36,7 @@ ColorScheme _xpSchemeFor(Color seed) {
     if (stream) {
       // Neutral greys like a normal streaming app; colour only as accent.
       final pick = Color(appState.intOf('xp_accent', 0xFFFF6B3D));
-      final accent = dyn ? cs.primary : (appState.intOf('xp_accent', 0) == 0 ? (light ? const Color(0xFF51418D) : const Color(0xFFC6B5FF)) : pick);
+      final accent = dyn ? cs.primary : (appState.intOf('xp_accent', 0) == 0 ? (light ? const Color(0xFFAD452B) : const Color(0xFFFF987A)) : pick);
       cs = light
           ? cs.copyWith(
               primary: accent, onPrimary: Colors.white,
@@ -50,7 +50,7 @@ ColorScheme _xpSchemeFor(Color seed) {
               outlineVariant: const Color(0xFFE4E4E4))
           : cs.copyWith(
               primary: accent, onPrimary: Colors.black,
-              primaryContainer: const Color(0xFF34284E), onPrimaryContainer: const Color(0xFFE5DBFF),
+              primaryContainer: const Color(0xFF392521), onPrimaryContainer: const Color(0xFFFFDCD0),
               secondaryContainer: const Color(0xFF1C1C1C), onSecondaryContainer: Colors.white,
               tertiaryContainer: const Color(0xFF1C1C1C), onTertiaryContainer: Colors.white,
               surface: Colors.black, onSurface: Colors.white, onSurfaceVariant: const Color(0xFF9A9A9A),
@@ -86,8 +86,12 @@ final Listenable xpNowPlaying = Listenable.merge([audioHandler.currentIndex, xpN
 void xpInit() {
   if (_xpInited) return;
   _xpInited = true;
+  if (!appState.b('approved_design_v2')) {
+    appState.setStr('xp_player_look', 'revived');
+    appState.setB('approved_design_v2', true);
+  }
   if (!appState.b('pulse_design_v1')) {
-    if (appState.str('xp_player_look', 'classic') == 'classic') appState.setStr('xp_player_look', 'pulse');
+    if (appState.str('xp_player_look', 'classic') == 'classic') appState.setStr('xp_player_look', 'revived');
     appState.setB('pulse_design_v1', true);
   }
   unawaited(Tidal.init());
@@ -2422,6 +2426,7 @@ const List<(String, String, String, IconData)> kPmLayouts = [
 
 // Optional visual treatments. The existing player remains the default.
 const _xpPlayerLooks = <(String, String, String, IconData)>[
+  ('revived', 'Default', 'Clean artwork, simple controls and stream information', Icons.music_note_rounded),
   ('pulse', 'Pulse', 'AlexLMP signature player with a floating artwork frame and control deck', Icons.graphic_eq_rounded),
   ('classic', 'Classic', 'Square artwork, ambient color and an integrated queue', Icons.crop_square_rounded),
   ('afterglow', 'Afterglow', 'Full-bleed artwork that fades behind playback controls', Icons.gradient_rounded),
@@ -2430,8 +2435,8 @@ const _xpPlayerLooks = <(String, String, String, IconData)>[
 ];
 
 String get _xpPlayerLook {
-  final value = appState.str('xp_player_look', 'pulse');
-  return _xpPlayerLooks.any((option) => option.$1 == value) ? value : 'pulse';
+  final value = appState.str('xp_player_look', 'revived');
+  return _xpPlayerLooks.any((option) => option.$1 == value) ? value : 'revived';
 }
 
 class _XpPlayerBackdrop extends StatefulWidget {
@@ -2599,7 +2604,9 @@ void _xpMoreSheet(BuildContext context, TrackItem t) {
             );
         return SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            item(Icons.album_outlined, 'Player style', () => showXpChoiceSheet(context, 'Player style', 'xp_player_look', 'pulse', _xpPlayerLooks)),
+            item(Icons.graphic_eq_rounded, 'Audio quality', () => showRevivedQuality(context, track: t)),
+            item(Icons.add_circle_outline_rounded, 'Manage saved song', () => showRevivedSaveSheet(context, t)),
+            item(Icons.album_outlined, 'Player style', () => showXpChoiceSheet(context, 'Player style', 'xp_player_look', 'revived', _xpPlayerLooks)),
             item(Icons.equalizer_rounded, 'Sound & tools', () => showXpToolsSheet(context)),
             item(Icons.playlist_add_rounded, 'Add to playlist',
                 () => t.isYouTube ? showYtAddToPlaylist(context, t) : showAddToPlaylistSheet(context, t)),
@@ -4421,6 +4428,8 @@ class XpSettingsPage extends StatelessWidget {
                 xpSettingsGroup(context, '', [
                   xpSettingsRow(context, Icons.play_circle_outline_rounded, 'Playback', 'Crossfade, autoplay, skip silence',
                       () => _open(context, 'Playback', _playback)),
+                  xpSettingsRow(context, Icons.headphones_rounded, 'Audio quality', _revivedQualities[appState.str('tidal_quality', 'LOSSLESS')] ?? 'Lossless', () => showRevivedQuality(context)),
+                  xpSettingsRow(context, Icons.music_note_rounded, 'App icon', appIconStyle().name, () => showAppIconPicker(context)),
                   xpSettingsRow(context, Icons.graphic_eq_rounded, 'Sound', 'Equalizer, speed and pitch',
                       () => showXpToolsSheet(context)),
                   xpSettingsRow(context, Icons.bedtime_outlined, 'Sleep timer', audioHandler.sleepLabel.value ?? 'Off',
@@ -4503,10 +4512,12 @@ class XpSettingsPage extends StatelessWidget {
           }),
         ]),
         xpSettingsGroup(context, 'Player', [
+          xpSettingsToggle(context, Icons.graphic_eq_rounded, 'Show audio quality', 'Display the stream information under the title', appState.b('revived_show_quality', true), (v) => appState.setB('revived_show_quality', v)),
+          xpSettingsRow(context, Icons.music_note_rounded, 'App icon', appIconStyle().name, () => showAppIconPicker(context)),
           xpSettingsRow(context, Icons.album_outlined, 'Now playing style',
               _xpPlayerLooks.firstWhere((option) => option.$1 == _xpPlayerLook).$2,
               () => showXpChoiceSheet(context, 'Now playing style', 'xp_player_look',
-                  'pulse', _xpPlayerLooks)),
+                  'revived', _xpPlayerLooks)),
         ]),
         xpSettingsGroup(context, 'Start', [
           xpSettingsRow(context, Icons.start_rounded, 'Open the app on',
@@ -5936,6 +5947,134 @@ class _SpPlayer extends StatefulWidget {
   State<_SpPlayer> createState() => _SpPlayerState();
 }
 
+
+const _revivedQualities = <String, String>{'LOW':'Low · AAC','HIGH':'High · AAC','LOSSLESS':'Lossless · FLAC','HI_RES_LOSSLESS':'Hi-res lossless (when available)'};
+String _streamLabel(Map<String, dynamic>? info) {
+  if (info == null) return 'Stream quality';
+  final codec = (info['codec'] ?? info['mime'] ?? '').toString().toLowerCase();
+  final format = codec.contains('flac') ? 'FLAC' : codec.contains('mp4a') || codec.contains('aac') ? 'AAC' : codec.isNotEmpty ? codec : 'Unknown codec';
+  final fields = <String>[format];
+  if (info['bitDepth'] != null) fields.add("${info['bitDepth']}-bit");
+  if (info['sampleRate'] is num) fields.add("${(info['sampleRate'] as num) / 1000} kHz");
+  if (info['bitrate'] is num) fields.add("${(info['bitrate'] as num) ~/ 1000} kbps");
+  if (fields.length == 1 && info['quality'] != null) fields.add(info['quality'].toString().replaceAll('_', ' ').toLowerCase());
+  return fields.join(' · ');
+}
+Widget revivedQualityButton(BuildContext context, TrackItem t) => ValueListenableBuilder<Map<String, dynamic>?>(valueListenable: audioHandler.streamDetails, builder: (context, data, _) {
+  final cs = context.cs;
+  return Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(
+    onPressed: () => showRevivedQuality(context, track: t),
+    style: OutlinedButton.styleFrom(foregroundColor: cs.onSurfaceVariant, visualDensity: VisualDensity.compact, side: BorderSide(color: cs.outline)),
+    icon: const Icon(Icons.graphic_eq_rounded, size: 15),
+    label: Text(t.isTidal ? _streamLabel(data?['trackId'] == t.id ? data : null) : 'Stream information', style: xpT(11, c: cs.onSurfaceVariant))));
+});
+void showRevivedQuality(BuildContext context, {TrackItem? track}) {
+  final current = track ?? audioHandler.currentTrack;
+  final tidal = current?.isTidal == true;
+  final data = audioHandler.streamDetails.value;
+  final actual = data?['trackId'] == current?.id ? data : null;
+  var quality = (actual?['requested'] ?? appState.str('tidal_quality', 'LOSSLESS')).toString();
+  if (!_revivedQualities.containsKey(quality)) quality = 'LOSSLESS';
+  var scope = track == null || !tidal ? 'upcoming' : 'both';
+  showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: context.cs.surfaceContainerHigh, showDragHandle: true,
+    builder: (ctx) => XpThemed(child: StatefulBuilder(builder: (ctx, change) => SafeArea(child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20,0,20,20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Audio quality', style: xpT(24,w: FontWeight.w700)),
+        if (current != null) Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(current.title)),
+        Text(tidal ? 'Current stream: ${_streamLabel(actual)}' : 'Tidal streaming preference. This source does not expose selectable formats.', style: xpT(13,c: ctx.cs.onSurfaceVariant)),
+        if (actual != null) Text('Reported quality: ${actual['quality'] ?? 'Unknown'} · Sample rate: ${actual['sampleRate'] ?? 'Unknown'} Hz · Bit depth: ${actual['bitDepth'] ?? 'Unknown'}', style: xpT(12,c: ctx.cs.onSurfaceVariant)),
+        for (final q in _revivedQualities.entries) RadioListTile<String>(contentPadding: EdgeInsets.zero, value:q.key, groupValue:quality,onChanged:(v)=>change(()=>quality=v!),title:Text(q.value)),
+        if (tidal && track != null) ...[
+          const Divider(),
+          for (final s in const [('current','Current song only'),('upcoming','Upcoming songs only'),('both','Current and upcoming songs')])
+            RadioListTile<String>(contentPadding: EdgeInsets.zero,value:s.$1,groupValue:scope,onChanged:(v)=>change(()=>scope=v!),title:Text(s.$2)),
+        ],
+        Text('Only reported stream details are displayed. Unsupported formats fall back to playable quality.',style:xpT(12,c:ctx.cs.onSurfaceVariant)),
+        const SizedBox(height:12),
+        SizedBox(width:double.infinity,child:FilledButton(onPressed:() async {
+          if(scope!='current') appState.setStr('tidal_quality',quality);
+          Navigator.pop(ctx);
+          if(scope!='upcoming' && tidal && audioHandler.currentTrack?.id==current?.id) await audioHandler.changeTidalQuality(quality);
+        },child:const Text('Apply quality'))),
+      ]))))));
+}
+Widget revivedSaveButton(BuildContext context, TrackItem t) {
+  final cs=context.cs; final saved=appState.isLiked(t.id);
+  return Semantics(button:true,label:saved?'Manage saved song':'Save song',child:InkWell(borderRadius:BorderRadius.circular(24),onTap:(){
+    if(appState.isLiked(t.id)) showRevivedSaveSheet(context,t);
+    else {audioHandler.ensureInLibrary(t); appState.toggleLike(t.id); xpSnack(context,'Saved to Liked songs');}
+  },child:Padding(padding:const EdgeInsets.all(5),child:Container(width:34,height:34,
+    decoration:BoxDecoration(shape:BoxShape.circle,color:saved?cs.primary:Colors.transparent,border:Border.all(color:saved?cs.primary:cs.onSurfaceVariant,width:1.6)),
+    child:Icon(saved?Icons.check_rounded:Icons.add_rounded,color:saved?cs.onPrimary:cs.onSurface,size:23)))));
+}
+void showRevivedSaveSheet(BuildContext context, TrackItem t) {
+  showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:context.cs.surfaceContainerHigh,showDragHandle:true,
+    builder:(ctx)=>XpThemed(child:_RevivedSaveSheet(track:t)));
+}
+class _RevivedSaveSheet extends StatefulWidget {
+  final TrackItem track;
+  const _RevivedSaveSheet({required this.track});
+  @override State<_RevivedSaveSheet> createState()=>_RevivedSaveSheetState();
+}
+class _RevivedSaveSheetState extends State<_RevivedSaveSheet> {
+  String _query='';
+  final Set<String> _added={},_busy={};
+  late Future<List<(String,String,String,String?)>> _remote;
+  @override void initState(){super.initState();_remote=_load();Tidal.status.addListener(_reload);ytAccount.addListener(_reload);}
+  void _reload(){if(mounted)setState(()=>_remote=_load());}
+  @override void dispose(){Tidal.status.removeListener(_reload);ytAccount.removeListener(_reload);super.dispose();}
+  Future<List<(String,String,String,String?)>> _load() async {
+    final t=widget.track; final out=<(String,String,String,String?)>[];
+    if(t.isTidal && Tidal.status.value.signedIn){for(final p in await Tidal.playlists())if(p['mine']==true)out.add(('Tidal',p['id'].toString(),p['title'].toString(),p['image'] as String?));}
+    if(t.isYouTube && ytAccount.value.signedIn){for(final p in await YouTubeMusic.libraryPlaylists(refresh:true))if(YouTubeMusic.isOwnPlaylist(p.playlistId))out.add(('YouTube Music',p.playlistId,p.title,p.thumbnail));}
+    return out;
+  }
+  Future<void> _add(String service,String id,String title)async{
+    final key='$service:$id'; if(_busy.contains(key)||_added.contains(key))return;
+    setState(()=>_busy.add(key));
+    try{
+      if(service=='Tidal'){final rows=await Tidal.playlistTracks(id);if(!rows.any((x)=>x.id==widget.track.id))await Tidal.editPlaylist(id,add:[Tidal.idOf(widget.track)]);}
+      else {final rows=await YouTubeMusic.playlistPage(id,title:title);if(!rows.tracks.any((x)=>x.ytVideoId==widget.track.ytVideoId))await YouTubeMusic.editPlaylist(id,add:[widget.track.ytVideoId!]);}
+      if(mounted)setState(()=>_added.add(key)); appNotice.value='Saved to $title';
+    }catch(e){if(mounted)xpSnack(context,xpErrorText(e));}finally{if(mounted)setState(()=>_busy.remove(key));}
+  }
+  @override Widget build(BuildContext context){
+    final t=widget.track;final cs=context.cs;
+    return SafeArea(child:SizedBox(height:MediaQuery.of(context).size.height*.77,
+      child:ListenableBuilder(listenable:appState,builder:(context,_)=>Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('Save to playlist',style:xpT(22,w:FontWeight.w700)),
+          Text('${t.title} · ${t.artist}',maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(13,c:cs.onSurfaceVariant)),
+          const SizedBox(height:14),
+          TextField(onChanged:(v)=>setState(()=>_query=v.toLowerCase()),decoration:const InputDecoration(prefixIcon:Icon(Icons.search_rounded),hintText:'Find a playlist',border:OutlineInputBorder())),
+        ])),
+        Expanded(child:ListView(children:[
+          ListTile(leading:Icon(Icons.favorite_rounded,color:cs.primary),title:const Text('Liked songs'),subtitle:const Text('Saved favorites'),trailing:Icon(appState.isLiked(t.id)?Icons.check_circle_rounded:Icons.radio_button_unchecked_rounded,color:cs.primary),onTap:(){audioHandler.ensureInLibrary(t);appState.toggleLike(t.id);}),
+          for(final service in const ['Tidal','YouTube Music'])...[
+            Padding(padding:const EdgeInsets.fromLTRB(20,12,20,0),child:Text(service,style:xpT(14,w:FontWeight.w700))),
+            if(service=='Tidal'?!Tidal.status.value.signedIn:!ytAccount.value.signedIn)
+              ListTile(leading:const Icon(Icons.person_add_alt_1_rounded),title:Text('Connect $service'),onTap:()=>service=='Tidal'?showTidalSheet(context):showYtAccountSheet(context))
+            else if(service=='Tidal'?!t.isTidal:!t.isYouTube)
+              Padding(padding:const EdgeInsets.symmetric(horizontal:20,vertical:8),child:Text('Open the matching recording on $service to save it there.',style:xpT(12,c:cs.onSurfaceVariant))),
+            FutureBuilder<List<(String,String,String,String?)>>(future:_remote,builder:(context,snap){
+              if(service=='Tidal'?!t.isTidal||!Tidal.status.value.signedIn:!t.isYouTube||!ytAccount.value.signedIn)return const SizedBox.shrink();
+              if(snap.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(12),child:Center(child:CircularProgressIndicator()));
+              if(snap.hasError)return ListTile(title:Text(xpErrorText(snap.error)),trailing:IconButton(onPressed:_reload,icon:const Icon(Icons.refresh_rounded)));
+              final rows=(snap.data??const <(String,String,String,String?)>[]).where((p)=>p.$1==service&&p.$3.toLowerCase().contains(_query)).toList();
+              return Column(children:[if(rows.isEmpty)const ListTile(title:Text('No editable playlists found')),
+                for(final p in rows)ListTile(leading:ClipRRect(borderRadius:BorderRadius.circular(6),child:SizedBox(width:45,height:45,child:xpUrlArt(p.$4))),title:Text(p.$3,maxLines:1,overflow:TextOverflow.ellipsis),trailing:_busy.contains('${p.$1}:${p.$2}')?const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2)):Icon(_added.contains('${p.$1}:${p.$2}')?Icons.check_circle_rounded:Icons.radio_button_unchecked_rounded,color:cs.primary),onTap:()=>_add(p.$1,p.$2,p.$3))]);
+            }),
+          ],
+          Padding(padding:const EdgeInsets.fromLTRB(20,14,20,0),child:Text('On this phone',style:xpT(14,w:FontWeight.w700))),
+          for(final pl in appState.playlists.where((p)=>p.name.toLowerCase().contains(_query)))
+            ListTile(title:Text(pl.name),trailing:Icon(pl.trackIds.contains(t.id)?Icons.check_circle_rounded:Icons.radio_button_unchecked_rounded,color:cs.primary),onTap:(){if(pl.trackIds.contains(t.id))appState.removeFromPlaylist(pl.id,t.id);else{audioHandler.ensureInLibrary(t);if(t.isTidal)Tidal.remember(t);appState.addToPlaylist(pl.id,t.id);}}),
+          ListTile(leading:const Icon(Icons.add_rounded),title:const Text('New local playlist'),onTap:(){audioHandler.ensureInLibrary(t);showCreateOrEditPlaylistDialog(context,initialTrackId:t.id);}),
+        ])),
+        Padding(padding:const EdgeInsets.fromLTRB(20,8,20,12),child:SizedBox(width:double.infinity,child:FilledButton(onPressed:()=>Navigator.pop(context),child:const Text('Done')))),
+      ]))));
+  }
+}
+
 class _SpPlayerState extends State<_SpPlayer> {
   bool _queueOpen = false;
 
@@ -5964,6 +6103,40 @@ class _SpPlayerState extends State<_SpPlayer> {
             colors: [Colors.transparent, Colors.transparent, Colors.black87], stops: [0, .42, 1]))),
         ])),
     );
+  }
+
+
+  Widget _revivedPortrait(BuildContext context, BoxConstraints bounds) {
+    final t=widget.track;final cs=context.cs;final fg=cs.onSurface;
+    final compact=bounds.maxHeight<670;
+    Widget action(IconData glyph,String tip,VoidCallback tap,{double size=24,Color? color})=>IconButton(tooltip:tip,onPressed:tap,icon:Icon(glyph),iconSize:size,color:color??fg);
+    Widget tool(IconData glyph,String label,VoidCallback tap)=>Expanded(child:InkWell(onTap:tap,child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(glyph,size:22,color:cs.onSurfaceVariant),const SizedBox(height:6),Text(label,style:xpT(10,c:cs.onSurfaceVariant))])));
+    return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:480),child:Padding(padding:const EdgeInsets.fromLTRB(22,2,22,9),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(children:[action(Icons.keyboard_arrow_down_rounded,'Close',()=>Navigator.maybePop(context)),Expanded(child:Column(children:[Text('Now playing',style:xpT(14,w:FontWeight.w600)),Text(t.isTidal?'Tidal':t.isYouTube?'YouTube Music':'On this phone',style:xpT(11,c:cs.onSurfaceVariant))])),action(Icons.more_horiz_rounded,'More',()=>_xpMoreSheet(context,t))]),
+        Expanded(child:LayoutBuilder(builder:(context,box){final side=max(0.0,min(box.maxWidth,box.maxHeight-8));return Center(child:ClipRRect(borderRadius:BorderRadius.circular(8),child:SizedBox(width:side,height:side,child:xpTrackArt(t,hiRes:true))));})),
+        SizedBox(height:compact?9:19),
+        Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          GestureDetector(onTap:()=>goToAlbum(context,t),child:Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(25,w:FontWeight.w700,c:fg))),
+          GestureDetector(onTap:()=>goToArtist(context,t),child:Text(t.artist,maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(15,c:cs.onSurfaceVariant))),
+        ])),revivedSaveButton(context,t)]),
+        if(appState.b('revived_show_quality',true))revivedQualityButton(context,t),
+        const SizedBox(height:5),_SpSeek(track:t,slim:true),const SizedBox(height:9),
+        StreamBuilder<PlaybackState>(stream:audioHandler.playbackState,initialData:audioHandler.playbackState.value,builder:(context,snap){
+          final shuffled=snap.data?.shuffleMode==AudioServiceShuffleMode.all;final repeat=snap.data?.repeatMode??AudioServiceRepeatMode.none;
+          return Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+            action(Icons.shuffle_rounded,'Shuffle',()=>audioHandler.setShuffleMode(shuffled?AudioServiceShuffleMode.none:AudioServiceShuffleMode.all),color:shuffled?cs.primary:cs.onSurfaceVariant),
+            action(Icons.skip_previous_rounded,'Previous',()=>audioHandler.skipToPrevious(),size:32),
+            StreamBuilder<PlayerState>(stream:audioHandler.player.playerStateStream,initialData:audioHandler.player.playerState,builder:(context,p)=>Material(color:fg,shape:const CircleBorder(),child:InkWell(customBorder:const CircleBorder(),onTap:()=>p.data?.playing==true?audioHandler.pause():audioHandler.play(),child:SizedBox(width:66,height:66,child:Icon(p.data?.playing==true?Icons.pause_rounded:Icons.play_arrow_rounded,size:36,color:cs.surface))))),
+            action(Icons.skip_next_rounded,'Next',()=>audioHandler.skipToNext(),size:32),
+            action(repeat==AudioServiceRepeatMode.one?Icons.repeat_one_rounded:Icons.repeat_rounded,'Repeat',()=>audioHandler.setRepeatMode(switch(repeat){AudioServiceRepeatMode.none=>AudioServiceRepeatMode.all,AudioServiceRepeatMode.all=>AudioServiceRepeatMode.one,_=>AudioServiceRepeatMode.none}),color:repeat==AudioServiceRepeatMode.none?cs.onSurfaceVariant:cs.primary),
+          ]);
+        }),
+        SizedBox(height:compact?13:23),
+        Row(children:[tool(Icons.lyrics_outlined,'Lyrics',()=>Navigator.of(context).push(xpRoute(XpLyricsPage(track:t)))),tool(Icons.graphic_eq_rounded,'Sound',()=>showXpToolsSheet(context)),tool(Icons.bedtime_outlined,'Timer',()=>showXpToolsSheet(context,focusSleep:true)),tool(Icons.headphones_rounded,'Quality',()=>showRevivedQuality(context,track:t)),tool(Icons.queue_music_rounded,'Queue',()=>showXpQueueSheet(context))]),
+        const SizedBox(height:9),Divider(color:cs.outlineVariant,height:1),
+        TextButton.icon(onPressed:()=>showXpQueueSheet(context),icon:const Icon(Icons.queue_music_rounded,size:19),label:const Text('Up next')),
+      ]))));
   }
 
   Widget _pulsePortrait(BuildContext context, BoxConstraints bounds) {
@@ -6066,7 +6239,7 @@ class _SpPlayerState extends State<_SpPlayer> {
               Icon(glyph, size: unit(21), color: fg), SizedBox(width: unit(8)),
               Text(label, style: xpT(unit(14), w: FontWeight.w500, c: fg)),
             ])))));
-    void styles() => showXpChoiceSheet(context, 'Player style', 'xp_player_look', 'pulse', _xpPlayerLooks);
+    void styles() => showXpChoiceSheet(context, 'Player style', 'xp_player_look', 'revived', _xpPlayerLooks);
     void openQueue() => setState(() => _queueOpen = true);
     return Stack(children: [
       Positioned(left: inset - 7, right: inset - 7, top: h * .018,
@@ -6172,6 +6345,7 @@ class _SpPlayerState extends State<_SpPlayer> {
             Text(title, style: xpT(13, w: FontWeight.w500, c: fg)),
           ]))));
     return LayoutBuilder(builder: (context, bounds) {
+      if (widget.look == 'revived' && bounds.maxHeight >= 490) return _revivedPortrait(context, bounds);
       if (widget.look == 'pulse' && !_queueOpen && bounds.maxHeight >= 510) return _pulsePortrait(context, bounds);
       if (widget.look == 'classic' && !_queueOpen && bounds.maxHeight >= 560 && bounds.maxHeight / bounds.maxWidth >= 1.6) {
         return _classicPortrait(context, bounds);
@@ -6691,11 +6865,14 @@ class Tidal {
   static Future<Map<String, dynamic>> search(String q) async =>
       Map<String, dynamic>.from(await _ch.invokeMethod('search', {'query': q}) as Map);
 
-  static Future<String> streamUrl(TrackItem t) async {
-    final url = await _ch.invokeMethod<String>('stream', {'id': idOf(t), 'quality': appState.str('tidal_quality', 'LOSSLESS')});
-    if (url == null || url.isEmpty) throw Exception('No TIDAL stream');
-    return url;
+  static Future<Map<String, dynamic>> resolveStream(TrackItem t, {String? quality}) async {
+    final raw = await _ch.invokeMethod('streamInfo', {'id': idOf(t), 'quality': quality ?? appState.str('tidal_quality', 'LOSSLESS')});
+    final info = Map<String, dynamic>.from(raw as Map);
+    final url = info['url'];
+    if (url is! String || url.isEmpty) throw Exception('No Tidal stream');
+    return info;
   }
+  static Future<String> streamUrl(TrackItem t) async => (await resolveStream(t))['url'] as String;
 
   static void syncLike(String id, bool on) {
     final t = audioHandler.trackById(id);

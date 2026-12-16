@@ -1147,6 +1147,8 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
   String? _endRecoverId;
   int _endRecoverCount = 0;
 
+  final ValueNotifier<Map<String, dynamic>?> streamDetails = ValueNotifier(null);
+  final ValueNotifier<bool> qualityChanging = ValueNotifier(false);
   final ValueNotifier<int> currentIndex = ValueNotifier<int>(0);
   final ValueNotifier<int> libraryRevision = ValueNotifier<int>(0);
 
@@ -1447,7 +1449,24 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
     _publishQueue();
   }
 
-  Future<void> _load(int i, {bool play = true}) async {
+  Future<void> changeTidalQuality(String quality) async {
+    final t = currentTrack;
+    if (t == null || !t.isTidal || qualityChanging.value || _loadedId != t.id) return;
+    final index = _index;
+    final pos = player.position;
+    final wasPlaying = player.playing;
+    final previous = streamDetails.value?['requested']?.toString() ?? appState.str('tidal_quality', 'LOSSLESS');
+    qualityChanging.value = true;
+    try {
+      await _load(index, play: wasPlaying, tidalQuality: quality, resumeAt: pos);
+      if (currentTrack?.id == t.id && _loadedId != t.id) {
+        await _load(index, play: wasPlaying, tidalQuality: previous, resumeAt: pos);
+        appNotice.value = 'Could not switch quality. Restored the previous stream if available.';
+      }
+    } finally { qualityChanging.value = false; }
+  }
+
+  Future<void> _load(int i, {bool play = true, String? tidalQuality, Duration? resumeAt}) async {
     if (i < 0 || i >= tracks.length) return;
     // Remember the real volume (not a mid-fade or end-of-song-dipped one).
     if (_fadeSeq == 0 &&
@@ -1485,6 +1504,7 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
     _index = i;
     currentIndex.value = i;
     final t = tracks[i];
+    streamDetails.value = null;
     mediaItem.add(t.toMediaItem());
     _lastGoodPosition = Duration.zero;
     _readyPosition = Duration.zero;
@@ -1498,10 +1518,13 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
         if (seq != _loadSeq) return;
       } else if (t.isTidal) {
         Tidal.remember(t);
-        final url = await Tidal.streamUrl(t);
+        final info = await Tidal.resolveStream(t, quality: tidalQuality);
         if (fadeOut != null) await fadeOut;
         if (seq != _loadSeq) return;
-        await player.setAudioSource(AudioSource.uri(Uri.parse(url), tag: t.id));
+        if (!play && resumeAt != null) await player.pause();
+        await player.setAudioSource(AudioSource.uri(Uri.parse(info['url'] as String), tag: t.id), initialPosition: resumeAt);
+        if (seq != _loadSeq) return;
+        streamDetails.value = {...info, 'trackId': t.id};
       } else {
         if (fadeOut != null) await fadeOut;
         if (seq != _loadSeq) return;
@@ -1541,6 +1564,7 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
         _switching = false;
         _publishState();
       }
+      if (t.isTidal) appNotice.value = 'Could not load Tidal stream: $e';
       if (t.isYouTube && play) {
         final detail = e is PlatformException ? (e.message ?? e.code) : '$e';
         if (detail.contains('AgeRestrictedContentException') ||
