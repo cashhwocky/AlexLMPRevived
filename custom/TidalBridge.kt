@@ -71,6 +71,7 @@ object TidalBridge {
                         true
                     }
                     "favorites" -> favorites()
+                    "favoritesPage" -> favoritesPage(call.argument<Int>("offset") ?: 0, call.argument<String>("account") ?: "")
                     "playlists" -> playlists()
                     "playlistTracks" -> playlistTracks(call.argument<String>("id") ?: "")
                     "albums" -> albums()
@@ -182,7 +183,7 @@ object TidalBridge {
         val name = u?.optString("username")?.takeIf { it.isNotEmpty() && it != "null" }
             ?: u?.optString("email")?.takeIf { it.isNotEmpty() && it != "null" }
             ?: "TIDAL"
-        return mapOf("signedIn" to true, "name" to name, "country" to country())
+        return mapOf("signedIn" to true, "name" to name, "country" to country(), "account" to uid().toString())
     }
 
     private fun country(): String = user()?.optString("countryCode")?.takeIf { it.length == 2 } ?: "US"
@@ -257,8 +258,8 @@ object TidalBridge {
         return "https://resources.tidal.com/images/${uuid.replace('-', '/')}/$size.jpg"
     }
 
-    private fun track(t: JSONObject): Map<String, Any?>? {
-        if (!t.optBoolean("streamReady", true)) return null
+    private fun track(t: JSONObject, includeUnavailable: Boolean = false): Map<String, Any?>? {
+        if (!includeUnavailable && !t.optBoolean("streamReady", true)) return null
         val id = t.opt("id")?.toString() ?: return null
         val artists = t.optJSONArray("artists")
         val names = (0 until (artists?.length() ?: 0)).mapNotNull { artists?.optJSONObject(it)?.optString("name") }
@@ -279,13 +280,13 @@ object TidalBridge {
         )
     }
 
-    private fun tracks(arr: JSONArray?, wrapped: Boolean): List<Map<String, Any?>> {
+    private fun tracks(arr: JSONArray?, wrapped: Boolean, includeUnavailable: Boolean = false): List<Map<String, Any?>> {
         val out = ArrayList<Map<String, Any?>>()
         for (i in 0 until (arr?.length() ?: 0)) {
             val o = arr!!.optJSONObject(i) ?: continue
-            val t = if (wrapped) (o.optJSONObject("item") ?: continue) else o
-            if (wrapped && o.optString("type").let { it.isNotEmpty() && it != "track" }) continue
-            track(t)?.let { out.add(it) }
+            val t = if (wrapped) (o.optJSONObject("item") ?: o.optJSONObject("track") ?: o) else o
+            if (wrapped && o.optString("type").let { it.isNotEmpty() && !it.equals("track", ignoreCase = true) }) continue
+            track(t, includeUnavailable)?.let { out.add(it) }
         }
         return out
     }
@@ -301,12 +302,41 @@ object TidalBridge {
             out.addAll(got)
             val n = items?.length() ?: 0
             offset += n
-            if (n < 100 || offset >= r.optInt("totalNumberOfItems", 0)) break
+            val total = r.optInt("totalNumberOfItems", -1)
+            if (n == 0 || (total >= 0 && offset >= total) || (total < 0 && n < 100)) break
         }
         return out
     }
 
-    private fun favorites() = all("/users/${uid()}/favorites/tracks", true, mapOf("order" to "DATE", "orderDirection" to "DESC"))
+    private fun favoritesPage(offset: Int, account: String): Map<String, Any?> {
+        val userId = uid().toString()
+        if (account != userId) throw IOException("TIDAL account changed")
+        val r = req("GET", "/users/$userId/favorites/tracks",
+            mapOf("limit" to "100", "offset" to offset.coerceAtLeast(0).toString(),
+                "order" to "DATE", "orderDirection" to "DESC"))
+        if (uid().toString() != account) throw IOException("TIDAL account changed")
+        val items = r.optJSONArray("items") ?: throw IOException("TIDAL returned no favorites list")
+        val total = r.optInt("totalNumberOfItems", -1)
+        val next = offset + items.length()
+        if (items.length() == 0 && total > offset) throw IOException("TIDAL returned an incomplete favorites page")
+        return mapOf("tracks" to tracks(items, true, true), "next" to next,
+            "total" to total, "done" to (items.length() == 0 || (total >= 0 && next >= total)))
+    }
+
+    private fun favorites(): List<Map<String, Any?>> {
+        val account = uid().toString()
+        val out = LinkedHashMap<String, Map<String, Any?>>()
+        var offset = 0
+        while (true) {
+            val page = favoritesPage(offset, account)
+            @Suppress("UNCHECKED_CAST")
+            val rows = page["tracks"] as List<Map<String, Any?>>
+            for (row in rows) out[row["id"].toString()] = row
+            if (page["done"] == true) break
+            offset = page["next"] as Int
+        }
+        return out.values.toList()
+    }
 
     private fun playlists(): List<Map<String, Any?>> {
         val out = ArrayList<Map<String, Any?>>()

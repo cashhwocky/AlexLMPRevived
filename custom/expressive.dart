@@ -828,10 +828,10 @@ void xpPlay(List<TrackItem> list, int i, {bool shuffle = false}) {
 
 List<TrackItem> xpLikedTracks() {
   final yt = YouTubeMusic.cachedPlaylistPage('LM', title: 'Liked Music')?.tracks ?? const <TrackItem>[];
-  final local = audioHandler.tracks.where((t) => appState.isLiked(t.id)).toList();
+  final local = audioHandler.tracks.where((t) => !t.isTidal && appState.isLiked(t.id)).toList();
   final seen = <String>{};
   return [
-    for (final t in [...yt, ...local])
+    for (final t in [...yt, ...?Tidal.cachedFavorites, ...local])
       if (seen.add(t.id)) t
   ];
 }
@@ -3499,13 +3499,16 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
       case XpCollKind.downloads:
         return OfflineStore.tracks();
       case XpCollKind.liked:
-        final local = audioHandler.tracks.where((t) => appState.isLiked(t.id)).toList();
+        final local = audioHandler.tracks.where((t) => !t.isTidal && appState.isLiked(t.id)).toList();
         final yt = _page?.tracks ?? const <TrackItem>[];
         final seen = <String>{};
         return [
-          for (final t in [...yt, ...local])
+          for (final t in [...yt, ...?Tidal.cachedFavorites, ...local])
             if (seen.add(t.id)) t
         ];
+      case XpCollKind.tidal:
+        if (_tdType == 'favorites') return Tidal.cachedFavorites ?? const [];
+        return _page?.tracks ?? const [];
       default:
         return _page?.tracks ?? const [];
     }
@@ -3650,7 +3653,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
     final cs = context.cs;
     final top = MediaQuery.of(context).padding.top;
     return ListenableBuilder(
-      listenable: Listenable.merge([appState, LibraryStore.revision, OfflineStore.revision, xpNowPlaying]),
+      listenable: Listenable.merge([appState, LibraryStore.revision, OfflineStore.revision, xpNowPlaying, Tidal.favRevision, Tidal.favoritesLoading, Tidal.favoritesError]),
       builder: (context, _) {
         var tracks = _tracks;
         if (_filter.isNotEmpty) {
@@ -3660,7 +3663,8 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
         if (_sort == 1) tracks = [...tracks]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
         if (_sort == 2) tracks = [...tracks]..sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
         final all = _tracks;
-        final loading = all.isEmpty && _future != null && _page == null;
+        final tidalLikes = widget.kind == XpCollKind.liked || _tdType == 'favorites';
+        final loading = all.isEmpty && (tidalLikes && Tidal.status.value.signedIn ? Tidal.favoritesLoading.value : _future != null && _page == null);
         final item = _libItem;
         final saved = item != null && LibraryStore.isSaved(item);
         final isAlbum = widget.kind == XpCollKind.album;
@@ -3751,6 +3755,14 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                     ),
                     if (isAlbum && _page != null)
                       Text(info, style: xpT(13, w: FontWeight.w500, c: cs.onSurfaceVariant)),
+                    if (tidalLikes && Tidal.status.value.signedIn) ...[
+                      if (Tidal.favoritesLoading.value) Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 0), child: Column(children: [
+                        const LinearProgressIndicator(minHeight: 2), const SizedBox(height: 6),
+                        Text('Syncing Tidal · ${Tidal.cachedFavorites?.length ?? 0} loaded', style: xpT(12, c: cs.onSurfaceVariant)),
+                      ])),
+                      if (Tidal.favoritesError.value != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text(Tidal.favoritesError.value!, style: xpT(12, c: cs.onSurfaceVariant))),
+                      if (!Tidal.favoritesLoading.value) TextButton.icon(onPressed: () { unawaited(Tidal.favorites().then((_) {}, onError: (Object e, StackTrace st) {})); }, icon: const Icon(Icons.refresh_rounded, size: 18), label: const Text('Sync Tidal favorites')),
+                    ],
                     const SizedBox(height: 18),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -5107,7 +5119,7 @@ class _SpHomePageState extends State<SpHomePage> {
   Widget build(BuildContext context) {
     final cs = context.cs;
     return ListenableBuilder(
-      listenable: Listenable.merge([appState, ytAccount, LibraryStore.revision, Tidal.status]),
+      listenable: Listenable.merge([appState, ytAccount, LibraryStore.revision, Tidal.status, Tidal.favRevision, Tidal.favoritesLoading]),
       builder: (context, _) {
         final yt = appState.homeMode == 'youtube';
         final tidalOnly = spTidalFirst();
@@ -5486,6 +5498,11 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
           colors: [Color(0xFF8066CB), Color(0xFFC34D85)])), child: const Center(child: Icon(Icons.favorite_rounded, color: Colors.white, size: 55))),
           'Liked music', 'Auto playlist', () => Navigator.of(context).push(xpRoute(const XpCollectionPage.liked())), kind: 'playlist'),
     ];
+    if (Tidal.status.value.signedIn && (widget.kind == null || widget.kind == 'playlist')) {
+      out.add(_SpLibRow(Container(color: const Color(0xFF152C30), child: const Center(child: Icon(Icons.favorite_rounded, color: Color(0xFF74E8D3), size: 50))),
+        'Tidal favorites', '${Tidal.cachedFavorites?.length ?? 0} tracks${Tidal.favoritesLoading.value ? ' · Syncing' : ''}',
+        () => tidalOpen(context, 'favorites:', 'Tidal favorites'), kind: 'playlist'));
+    }
     for (final pl in appState.playlists) {
       out.add(_SpLibRow(pmLocalPlaylistArt(pl), pl.name, 'Playlist • ${pl.trackIds.length} tracks',
           () => Navigator.of(context).push(xpRoute(XpCollectionPage.local(playlist: pl))), kind: 'playlist'));
@@ -5562,7 +5579,7 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
     final cs = context.cs;
     final kindTitle = const {'playlist': 'Playlists', 'album': 'Albums', 'artist': 'Artists'}[widget.kind];
     final body = ListenableBuilder(
-      listenable: Listenable.merge([appState, ytAccount, LibraryStore.revision, OfflineStore.revision, audioHandler.libraryRevision]),
+      listenable: Listenable.merge([appState, ytAccount, LibraryStore.revision, OfflineStore.revision, audioHandler.libraryRevision, Tidal.status, Tidal.favRevision, Tidal.favoritesLoading]),
       builder: (context, _) {
         final rows = _rows(context);
         final count = <String, int>{};
@@ -6305,6 +6322,12 @@ class Tidal {
   static final ValueNotifier<TidalStatus> status = ValueNotifier(const TidalStatus(false, null));
   static final Map<String, Map<String, dynamic>> _known = {};
   static List<TrackItem>? cachedFavorites;
+  static final ValueNotifier<bool> favoritesLoading = ValueNotifier(false);
+  static final ValueNotifier<String?> favoritesError = ValueNotifier(null);
+  static String? _account;
+  static int _accountEpoch = 0;
+  static Future<List<TrackItem>>? _favoritesTask;
+  static final Map<String, bool> _pendingLikes = {};
   static bool _inited = false;
   static final ValueNotifier<int> favRevision = ValueNotifier(0);
   static final Map<String, Set<String>> _fav = {};
@@ -6318,12 +6341,14 @@ class Tidal {
   /// and follow buttons here match TIDAL.
   static Future<void> syncFavorites() async {
     if (!status.value.signedIn) return;
+    final epoch = _accountEpoch;
     try {
       final m = Map<String, dynamic>.from(await _ch.invokeMethod('favoriteIds') as Map);
+      if (epoch != _accountEpoch) return;
       for (final k in ['tracks', 'albums', 'artists', 'playlists']) {
         _fav[k] = {for (final v in (m[k] as List? ?? const [])) v.toString()};
       }
-      appState.syncTidalLikes(_fav['tracks']!);
+      if (cachedFavorites != null) _fav['tracks'] = {for (final t in cachedFavorites!) idOf(t)};
       favRevision.value++;
     } catch (_) {}
   }
@@ -6358,11 +6383,29 @@ class Tidal {
   static Future<void> refresh() async {
     try {
       final m = Map<String, dynamic>.from(await _ch.invokeMethod('status') as Map);
-      status.value = TidalStatus(m['signedIn'] == true, m['name'] as String?);
+      final account = m['signedIn'] == true ? m['account']?.toString() : null;
+      if (account != _account) {
+        _accountEpoch++;
+        _account = account;
+        _favoritesTask = null;
+        _pendingLikes.clear();
+        cachedFavorites = null;
+        cachedPlaylists = null;
+        _fav.clear();
+        favoritesError.value = null;
+        favoritesLoading.value = false;
+        if (account != null && appState.str('tidal_favorites_account', '') == account) {
+          try {
+            cachedFavorites = _tracks(jsonDecode(appState.str('tidal_favorites_cache', '[]')));
+          } catch (_) {}
+        }
+        appState.syncTidalLikes((cachedFavorites ?? const <TrackItem>[]).map(idOf));
+      }
+      status.value = TidalStatus(account != null, m['name'] as String?);
       if (status.value.signedIn) {
-        unawaited(favorites().then((_) {}, onError: (_) {}));
+        unawaited(favorites().then((_) {}, onError: (Object e, StackTrace st) {}));
         unawaited(syncFavorites());
-        unawaited(playlists().then((_) {}, onError: (_) {}));
+        unawaited(playlists().then((_) {}, onError: (Object e, StackTrace st) {}));
       }
     } catch (_) {}
   }
@@ -6420,21 +6463,100 @@ class Tidal {
 
   static Future<void> signOut() async {
     await _ch.invokeMethod('signOut');
+    _accountEpoch++;
+    _account = null;
+    _favoritesTask = null;
+    _pendingLikes.clear();
     cachedFavorites = null;
+    cachedPlaylists = null;
+    _fav.clear();
+    favoritesLoading.value = false;
+    favoritesError.value = null;
+    appState.setStr('tidal_favorites_cache', '');
+    appState.setStr('tidal_favorites_account', '');
+    appState.syncTidalLikes(const <String>[]);
     status.value = const TidalStatus(false, null);
+    favRevision.value++;
   }
 
   static Future<void> setKeys(String id, String secret) => _ch.invokeMethod('setKeys', {'id': id, 'secret': secret});
 
-  static Future<List<TrackItem>> favorites() async {
-    final l = _tracks(await _ch.invokeMethod('favorites'));
-    cachedFavorites = l;
-    status.value = TidalStatus(status.value.signedIn, status.value.name);
-    return l;
+  static Future<List<TrackItem>> favorites() {
+    final account = _account;
+    if (account == null) return Future.value(const <TrackItem>[]);
+    return _favoritesTask ??= _fetchFavorites(account, _accountEpoch);
+  }
+
+  static Future<List<TrackItem>> _fetchFavorites(String account, int epoch) async {
+    favoritesLoading.value = true;
+    favoritesError.value = null;
+    final old = cachedFavorites ?? const <TrackItem>[];
+    final fresh = <String, TrackItem>{};
+    var offset = 0;
+    try {
+      while (true) {
+        Map<String, dynamic>? page;
+        for (var attempt = 0; attempt < 3; attempt++) {
+          if (epoch != _accountEpoch) return const [];
+          try {
+            page = Map<String, dynamic>.from(await _ch.invokeMethod('favoritesPage', {'offset': offset, 'account': account}) as Map);
+            break;
+          } catch (e) {
+            if (attempt == 2) rethrow;
+            await Future<void>.delayed(Duration(milliseconds: 700 * (attempt + 1)));
+          }
+        }
+        if (epoch != _accountEpoch) return const [];
+        final rows = _tracks(page!['tracks']);
+        for (final t in rows) { fresh[t.id] = t; }
+        final merged = <String, TrackItem>{...fresh};
+        for (final t in old) { merged.putIfAbsent(t.id, () => t); }
+        _pendingLikes.forEach((id, on) {
+          if (!on) merged.remove(id);
+          else {
+            final t = audioHandler.trackById(id);
+            if (t != null) merged.putIfAbsent(id, () => t);
+          }
+        });
+        cachedFavorites = merged.values.toList();
+        favRevision.value++;
+        if (page['done'] == true) break;
+        final next = (page['next'] as num).toInt();
+        if (next <= offset) throw StateError('TIDAL favorites pagination did not advance');
+        offset = next;
+      }
+      _pendingLikes.forEach((id, on) {
+        if (!on) fresh.remove(id);
+        else {
+          final t = audioHandler.trackById(id);
+          if (t != null) fresh.putIfAbsent(id, () => t);
+        }
+      });
+      final result = fresh.values.toList();
+      cachedFavorites = result;
+      _fav['tracks'] = {for (final t in result) idOf(t)};
+      appState.syncTidalLikes(_fav['tracks']!);
+      appState.setStr('tidal_favorites_cache', jsonEncode([for (final t in result) _toMap(t)]));
+      appState.setStr('tidal_favorites_account', account);
+      _pendingLikes.clear();
+      favRevision.value++;
+      return result;
+    } catch (e) {
+      if (epoch == _accountEpoch) favoritesError.value = xpErrorText(e);
+      rethrow;
+    } finally {
+      if (epoch == _accountEpoch) {
+        _favoritesTask = null;
+        favoritesLoading.value = false;
+        favRevision.value++;
+      }
+    }
   }
 
   static Future<List<Map<String, dynamic>>> playlists() async {
+    final epoch = _accountEpoch;
     final l = _maps(await _ch.invokeMethod('playlists'));
+    if (epoch != _accountEpoch) return const [];
     _mine
       ..clear()
       ..addAll([for (final p in l) if (p['mine'] == true) p['id'].toString()]);
@@ -6463,6 +6585,12 @@ class Tidal {
     _ch.invokeMethod('like', {'id': id.substring(3), 'like': on}).catchError((_) => null);
     final set = _fav.putIfAbsent('tracks', () => <String>{});
     on ? set.add(id.substring(3)) : set.remove(id.substring(3));
+    if (_favoritesTask != null) _pendingLikes[id] = on;
+    final current = cachedFavorites;
+    if (current != null) {
+      cachedFavorites = [if (on && t != null) t, ...current.where((x) => x.id != id)];
+      favRevision.value++;
+    }
   }
 }
 
