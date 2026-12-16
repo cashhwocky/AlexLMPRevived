@@ -1451,22 +1451,34 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   Future<void> changeTidalQuality(String quality) async {
     final t = currentTrack;
-    if (t == null || !t.isTidal || qualityChanging.value || _loadedId != t.id) return;
+    if (t == null || !t.isTidal || qualityChanging.value) return;
+    if (_loadedId != t.id) { appNotice.value = 'Start playback before changing the current stream.'; return; }
     final index = _index;
-    final pos = player.position;
-    final wasPlaying = player.playing;
-    final previous = streamDetails.value?['requested']?.toString() ?? appState.str('tidal_quality', 'LOSSLESS');
+    final oldSeq = _loadSeq;
+    final previous = streamDetails.value;
+    final previousQuality = previous?['requested']?.toString() ?? appState.str('tidal_quality', 'LOSSLESS');
     qualityChanging.value = true;
     try {
-      await _load(index, play: wasPlaying, tidalQuality: quality, resumeAt: pos);
-      if (currentTrack?.id == t.id && _loadedId != t.id) {
-        await _load(index, play: wasPlaying, tidalQuality: previous, resumeAt: pos);
-        appNotice.value = 'Could not switch quality. Restored the previous stream if available.';
+      // Resolve strictly before touching the current stream.
+      final info = await Tidal.resolveStream(t, quality: quality, strict: true);
+      if (oldSeq != _loadSeq || currentTrack?.id != t.id) return;
+      final pos = player.position;
+      final wasPlaying = player.playing;
+      await _load(index, play: wasPlaying, tidalQuality: quality, resumeAt: pos, resolvedTidal: info);
+      if (currentTrack?.id == t.id && _loadSeq == oldSeq + 1) {
+        if (_loadedId != t.id) {
+          await _load(index, play: wasPlaying, tidalQuality: previousQuality, resumeAt: pos, resolvedTidal: previous);
+          appNotice.value = 'Selected stream could not be decoded. Previous quality restored if available.';
+        } else {
+          appNotice.value = 'Playing ${streamDetails.value?['quality'] ?? 'the selected stream'}';
+        }
       }
+    } catch (e) {
+      if (oldSeq == _loadSeq) appNotice.value = 'Quality not changed: ${xpErrorText(e)}';
     } finally { qualityChanging.value = false; }
   }
 
-  Future<void> _load(int i, {bool play = true, String? tidalQuality, Duration? resumeAt}) async {
+  Future<void> _load(int i, {bool play = true, String? tidalQuality, Duration? resumeAt, Map<String,dynamic>? resolvedTidal}) async {
     if (i < 0 || i >= tracks.length) return;
     // Remember the real volume (not a mid-fade or end-of-song-dipped one).
     if (_fadeSeq == 0 &&
@@ -1518,13 +1530,14 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
         if (seq != _loadSeq) return;
       } else if (t.isTidal) {
         Tidal.remember(t);
-        final info = await Tidal.resolveStream(t, quality: tidalQuality);
+        final info = resolvedTidal ?? await Tidal.resolveStream(t, quality: tidalQuality);
         if (fadeOut != null) await fadeOut;
         if (seq != _loadSeq) return;
         if (!play && resumeAt != null) await player.pause();
         await player.setAudioSource(AudioSource.uri(Uri.parse(info['url'] as String), tag: t.id), initialPosition: resumeAt);
         if (seq != _loadSeq) return;
         streamDetails.value = {...info, 'trackId': t.id};
+        if (info['fallback'] != null) appNotice.value = 'Requested Tidal quality unavailable. Playing ${info['quality'] ?? 'another available format'}.';
       } else {
         if (fadeOut != null) await fadeOut;
         if (seq != _loadSeq) return;

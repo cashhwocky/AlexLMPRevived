@@ -55,8 +55,8 @@ ColorScheme _xpSchemeFor(Color seed) {
               secondaryContainer: const Color(0xFF1C1C1C), onSecondaryContainer: Colors.white,
               tertiaryContainer: const Color(0xFF1C1C1C), onTertiaryContainer: Colors.white,
               surface: Colors.black, onSurface: Colors.white, onSurfaceVariant: const Color(0xFF9A9A9A),
-              surfaceContainerLowest: Colors.black, surfaceContainerLow: const Color(0xFF0D0D13),
-              surfaceContainer: const Color(0xFF14141D), surfaceContainerHigh: const Color(0xFF20202A),
+              surfaceContainerLowest: Colors.black, surfaceContainerLow: const Color(0xFF101012),
+              surfaceContainer: const Color(0xFF161619), surfaceContainerHigh: const Color(0xFF25262E),
               surfaceContainerHighest: const Color(0xFF282828), outline: const Color(0xFF5A5A5A),
               outlineVariant: const Color(0xFF222222));
       return cs;
@@ -4773,7 +4773,7 @@ class _SpShellState extends State<SpShell> {
                   return FutureBuilder<Color?>(future: track == null ? null : spArtColor(track),
                     builder: (context, snap) => DecoratedBox(decoration: BoxDecoration(
                       gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                        colors: [Color.lerp(const Color(0xFF170E2B), snap.data ?? const Color(0xFF39245B), 0.26)!, Colors.black],
+                        colors: [Color.lerp(const Color(0xFF222835), snap.data ?? const Color(0xFF222835), 0.20)!, Colors.black],
                         stops: const [0.0, 1.0]),
                     )));
                 },
@@ -4840,9 +4840,9 @@ class _SpNavState extends State<_SpNav> {
           Expanded(child: Semantics(button: true, selected: i == widget.current,
             child: InkWell(onTap: () => widget.onSelect(i),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Container(width: 51, height: 31, decoration: BoxDecoration(color: i == widget.current ? cs.primaryContainer : Colors.transparent, borderRadius: BorderRadius.circular(14)), child: Icon(i == widget.current ? _items[i].$2 : _items[i].$1, size: 23, color: i == widget.current ? cs.primary : cs.onSurfaceVariant)),
+                Icon(i == widget.current ? _items[i].$2 : _items[i].$1, size: 24, color: i == widget.current ? cs.onSurface : cs.onSurfaceVariant),
                 const SizedBox(height: 2),
-                Text(_items[i].$3, style: xpT(11, w: FontWeight.w500, c: i == widget.current ? cs.primary : cs.onSurfaceVariant)),
+                Text(_items[i].$3, style: xpT(11, w: FontWeight.w500, c: i == widget.current ? cs.onSurface : cs.onSurfaceVariant)),
               ]),
             ),
           )),
@@ -4896,12 +4896,12 @@ class _SpMiniPlayerState extends State<SpMiniPlayer> with SingleTickerProviderSt
           },
           onTap: () => openPlayer(context),
           child: Container(
-            height: 68,
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            height: 59,
+            margin: const EdgeInsets.fromLTRB(9, 0, 9, 5),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: cs.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(19),
+              borderRadius: BorderRadius.circular(11),
               border: Border.all(color: cs.outlineVariant),
             ),
             child: Stack(children: [
@@ -4909,9 +4909,9 @@ class _SpMiniPlayerState extends State<SpMiniPlayer> with SingleTickerProviderSt
                 animation: _dx,
                 builder: (context, child) => Transform.translate(offset: Offset(_dx.value * 0.6, 0), child: child),
                 child: Row(children: [
-                  const SizedBox(width: 14),
-                  ClipRRect(borderRadius: BorderRadius.circular(10), child: SizedBox(width: 48, height: 48, child: xpTrackArt(t))),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
+                  ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(width: 43, height: 43, child: xpTrackArt(t))),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(14, w: FontWeight.w600)),
@@ -5242,8 +5242,13 @@ class _SpHomePageState extends State<SpHomePage> {
         padding: EdgeInsets.zero, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 10, childAspectRatio: .73),
         itemCount: list.length, itemBuilder: (context, i) => LayoutBuilder(builder: (context, box) =>
-          SpCard(art: xpTrackArt(list[i]), title: list[i].title, sub: list[i].artist, size: box.maxWidth,
-            onTap: () => xpPlay(list, i), onLongPress: () => showXpTrackMenu(context, list[i]))),
+          InkWell(onTap:()=>xpPlay(list,i),onLongPress:()=>showXpTrackMenu(context,list[i]),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            SizedBox(height:box.maxWidth,width:box.maxWidth,child:ClipRRect(borderRadius:BorderRadius.circular(7),child:Stack(fit:StackFit.expand,children:[
+              xpTrackArt(list[i]),Positioned(right:5,bottom:5,child:Container(width:27,height:27,decoration:const BoxDecoration(color:Colors.black54,shape:BoxShape.circle),child:const Icon(Icons.play_arrow_rounded,size:17,color:Colors.white)))
+            ]))),
+            const SizedBox(height:7),Text(list[i].title,maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(12,w:FontWeight.w500)),
+            const SizedBox(height:3),Text(list[i].artist,maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(10,w:FontWeight.w400,c:context.cs.onSurfaceVariant))
+          ]))),
       )),
     ];
   }
@@ -5965,7 +5970,7 @@ String _streamLabel(Map<String, dynamic>? info) {
   if (info == null) return 'Stream quality';
   final codec = (info['codec'] ?? info['mime'] ?? '').toString().toLowerCase();
   final format = codec.contains('flac') ? 'FLAC' : codec.contains('mp4a') || codec.contains('aac') ? 'AAC' : codec.isNotEmpty ? codec : 'Unknown codec';
-  final fields = <String>[format];
+  final fields = <String>[if (info['quality'] == 'HI_RES_LOSSLESS') 'Hi-res', format];
   if (info['bitDepth'] != null) fields.add("${info['bitDepth']}-bit");
   if (info['sampleRate'] is num) fields.add("${(info['sampleRate'] as num) / 1000} kHz");
   if (info['bitrate'] is num) fields.add("${(info['bitrate'] as num) ~/ 1000} kbps");
@@ -5978,7 +5983,7 @@ Widget revivedQualityButton(BuildContext context, TrackItem t) => ValueListenabl
     onPressed: () => showRevivedQuality(context, track: t),
     style: OutlinedButton.styleFrom(foregroundColor: cs.onSurfaceVariant, visualDensity: VisualDensity.compact, side: BorderSide(color: cs.outline)),
     icon: const Icon(Icons.graphic_eq_rounded, size: 15),
-    label: Text(t.isTidal ? _streamLabel(data?['trackId'] == t.id ? data : null) : 'Stream information', style: xpT(11, c: cs.onSurfaceVariant))));
+    label: Text(t.isTidal ? _streamLabel(data?['trackId'] == t.id ? data : null) : 'Stream information', style: xpT(11, w: FontWeight.w500, c: cs.onSurfaceVariant))));
 });
 void showRevivedQuality(BuildContext context, {TrackItem? track}) {
   final current = track ?? audioHandler.currentTrack;
@@ -6001,7 +6006,8 @@ void showRevivedQuality(BuildContext context, {TrackItem? track}) {
           for (final s in const [('current','Current song only'),('upcoming','Upcoming songs only'),('both','Current and upcoming songs')])
             RadioListTile<String>(contentPadding: EdgeInsets.zero,value:s.$1,groupValue:scope,onChanged:(v)=>change(()=>scope=v!),title:Text(s.$2)),
         ],
-        Text('Only reported stream details are displayed. Unsupported formats fall back to playable quality.',style:xpT(12,c:ctx.cs.onSurfaceVariant)),
+        if (actual?['fallback'] != null) Padding(padding: const EdgeInsets.symmetric(vertical:8),child: Text('Requested: ${actual?['requested']}\nFallback: ${actual?['fallback']}',style:xpT(12,c:ctx.cs.onSurfaceVariant))),
+        Text('Current-song changes only apply when the requested format is returned. Upcoming songs may use an available lower format; the player reports that fallback. Values describe the source, not the device output.',style:xpT(12,c:ctx.cs.onSurfaceVariant)),
         const SizedBox(height:12),
         SizedBox(width:double.infinity,child:FilledButton(onPressed:() async {
           if(scope!='current') appState.setStr('tidal_quality',quality);
@@ -6138,19 +6144,23 @@ class _SpPlayerState extends State<_SpPlayer> {
   Widget _revivedPortrait(BuildContext context, BoxConstraints bounds) {
     final t=widget.track;final cs=context.cs;final fg=cs.onSurface;
     final compact=bounds.maxHeight<670;
+    final w = min(480.0,bounds.maxWidth);
+    final inset = w < 360 ? 16.0 : 22.0;
+    final artwork = max(112.0,min(w-inset*2,bounds.maxHeight- (compact?330:365)));
     Widget action(IconData glyph,String tip,VoidCallback tap,{double size=24,Color? color})=>IconButton(tooltip:tip,onPressed:tap,icon:Icon(glyph),iconSize:size,color:color??fg);
     Widget tool(IconData glyph,String label,VoidCallback tap)=>Expanded(child:InkWell(onTap:tap,child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(glyph,size:22,color:cs.onSurfaceVariant),const SizedBox(height:6),Text(label,style:xpT(10,c:cs.onSurfaceVariant))])));
-    return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:480),child:Padding(padding:const EdgeInsets.fromLTRB(22,2,22,9),
+    return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:480),child:SingleChildScrollView(padding:EdgeInsets.fromLTRB(inset,2,inset,12),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[action(Icons.keyboard_arrow_down_rounded,'Close',()=>Navigator.maybePop(context)),Expanded(child:Column(children:[Text('Now playing',style:xpT(14,w:FontWeight.w600)),Text(t.isTidal?'Tidal':t.isYouTube?'YouTube Music':'On this phone',style:xpT(11,c:cs.onSurfaceVariant))])),action(Icons.more_horiz_rounded,'More',()=>_xpMoreSheet(context,t))]),
-        Expanded(child:LayoutBuilder(builder:(context,box){final side=max(0.0,min(box.maxWidth,box.maxHeight-8));return Center(child:ClipRRect(borderRadius:BorderRadius.circular(8),child:SizedBox(width:side,height:side,child:xpTrackArt(t,hiRes:true))));})),
-        SizedBox(height:compact?9:19),
+        const SizedBox(height:12),
+        Center(child:ClipRRect(borderRadius:BorderRadius.circular(8),child:SizedBox(width:artwork,height:artwork,child:xpTrackArt(t,hiRes:true)))),
+        SizedBox(height:compact?16:25),
         Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           GestureDetector(onTap:()=>goToAlbum(context,t),child:Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(25,w:FontWeight.w700,c:fg))),
           GestureDetector(onTap:()=>goToArtist(context,t),child:Text(t.artist,maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(15,c:cs.onSurfaceVariant))),
         ])),revivedSaveButton(context,t)]),
         if(appState.b('revived_show_quality',true))revivedQualityButton(context,t),
-        const SizedBox(height:5),_SpSeek(track:t,slim:true),const SizedBox(height:9),
+        const SizedBox(height:8),_SpSeek(track:t,slim:true,roundThumb:true),const SizedBox(height:16),
         StreamBuilder<PlaybackState>(stream:audioHandler.playbackState,initialData:audioHandler.playbackState.value,builder:(context,snap){
           final shuffled=snap.data?.shuffleMode==AudioServiceShuffleMode.all;final repeat=snap.data?.repeatMode??AudioServiceRepeatMode.none;
           return Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
@@ -6163,8 +6173,12 @@ class _SpPlayerState extends State<_SpPlayer> {
         }),
         SizedBox(height:compact?13:23),
         Row(children:[tool(Icons.lyrics_outlined,'Lyrics',()=>Navigator.of(context).push(xpRoute(XpLyricsPage(track:t)))),tool(Icons.graphic_eq_rounded,'Sound',()=>showXpToolsSheet(context)),tool(Icons.bedtime_outlined,'Timer',()=>showXpToolsSheet(context,focusSleep:true)),tool(Icons.headphones_rounded,'Quality',()=>showRevivedQuality(context,track:t)),tool(Icons.queue_music_rounded,'Queue',()=>showXpQueueSheet(context))]),
-        const SizedBox(height:9),Divider(color:cs.outlineVariant,height:1),
-        TextButton.icon(onPressed:()=>showXpQueueSheet(context),icon:const Icon(Icons.queue_music_rounded,size:19),label:const Text('Up next')),
+        const SizedBox(height:17),Divider(color:cs.outlineVariant,height:1),
+        ListenableBuilder(listenable:audioHandler.upNextRevision,builder:(context,_){
+          final next=audioHandler.peekNext;
+          if(next==null)return const SizedBox.shrink();
+          return ListTile(contentPadding:EdgeInsets.zero,leading:ClipRRect(borderRadius:BorderRadius.circular(5),child:SizedBox(width:39,height:39,child:xpTrackArt(next))),title:Text(next.title,maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(14)),subtitle:Text('Up next',style:xpT(11,c:cs.onSurfaceVariant)),trailing:const Icon(Icons.chevron_right_rounded),onTap:()=>showXpQueueSheet(context));
+        }),
       ]))));
   }
 
@@ -6374,7 +6388,7 @@ class _SpPlayerState extends State<_SpPlayer> {
             Text(title, style: xpT(13, w: FontWeight.w500, c: fg)),
           ]))));
     return LayoutBuilder(builder: (context, bounds) {
-      if (widget.look == 'revived' && bounds.maxHeight >= 490) return _revivedPortrait(context, bounds);
+      if (widget.look == 'revived') return _revivedPortrait(context, bounds);
       if (widget.look == 'pulse' && !_queueOpen && bounds.maxHeight >= 510) return _pulsePortrait(context, bounds);
       if (widget.look == 'classic' && !_queueOpen && bounds.maxHeight >= 560 && bounds.maxHeight / bounds.maxWidth >= 1.6) {
         return _classicPortrait(context, bounds);
@@ -6495,7 +6509,8 @@ class _SpPlayerState extends State<_SpPlayer> {
 class _SpSeek extends StatefulWidget {
   final TrackItem track;
   final bool slim;
-  const _SpSeek({required this.track, this.slim = false});
+  final bool roundThumb;
+  const _SpSeek({required this.track, this.slim = false, this.roundThumb = false});
   @override
   State<_SpSeek> createState() => _SpSeekState();
 }
@@ -6517,7 +6532,7 @@ class _SpSeekState extends State<_SpSeek> {
         return Column(children: [
           LayoutBuilder(builder: (context, k) {
             final w = k.maxWidth;
-            final thumb = widget.slim ? (_drag == null ? 0.0 : 10.0) : (_drag != null ? 22.0 : 18.0);
+            final thumb = widget.roundThumb ? 9.0 : widget.slim ? (_drag == null ? 0.0 : 10.0) : (_drag != null ? 22.0 : 18.0);
             final x = v * (w - thumb);
             double at(Offset p) => (p.dx / w).clamp(0.0, 1.0);
             return GestureDetector(
@@ -6894,8 +6909,8 @@ class Tidal {
   static Future<Map<String, dynamic>> search(String q) async =>
       Map<String, dynamic>.from(await _ch.invokeMethod('search', {'query': q}) as Map);
 
-  static Future<Map<String, dynamic>> resolveStream(TrackItem t, {String? quality}) async {
-    final raw = await _ch.invokeMethod('streamInfo', {'id': idOf(t), 'quality': quality ?? appState.str('tidal_quality', 'LOSSLESS')});
+  static Future<Map<String, dynamic>> resolveStream(TrackItem t, {String? quality, bool strict = false}) async {
+    final raw = await _ch.invokeMethod('streamInfo', {'id': idOf(t), 'quality': quality ?? appState.str('tidal_quality', 'LOSSLESS'), 'strict': strict});
     final info = Map<String, dynamic>.from(raw as Map);
     final url = info['url'];
     if (url is! String || url.isEmpty) throw Exception('No Tidal stream');

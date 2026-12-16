@@ -10,6 +10,10 @@ import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.File
+import java.io.StringReader
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -80,7 +84,7 @@ object TidalBridge {
                     "artistTracks" -> artistTracks(call.argument<String>("id") ?: "")
                     "search" -> search(call.argument<String>("query") ?: "")
                     "stream" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS")["url"]
-                    "streamInfo" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS")
+                    "streamInfo" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS", call.argument<Boolean>("strict") ?: false)
                     "like" -> like(call.argument<String>("id") ?: "", call.argument<Boolean>("like") ?: true)
                     "favoriteIds" -> favoriteIds()
                     "favorite" -> favorite(call.argument<String>("type") ?: "", call.argument<String>("id") ?: "", call.argument<Boolean>("on") ?: true)
@@ -420,34 +424,114 @@ object TidalBridge {
         )
     }
 
-    /** A direct, playable URL for the song (FLAC for Lossless, AAC for High). */
-    private fun stream(id: String, quality: String): Map<String, Any?> {
-        val tries = when (quality) { "LOW" -> listOf("LOW"); "HIGH" -> listOf("HIGH", "LOW"); else -> listOf(quality, "LOSSLESS", "HIGH", "LOW") }
-        var last = "No stream"
-        for (q in tries.distinct()) {
-            val r = try {
-                req("GET", "/tracks/$id/playbackinfopostpaywall",
-                    mapOf("audioquality" to q, "playbackmode" to "STREAM", "assetpresentation" to "FULL"))
-            } catch (e: IOException) {
-                last = e.message ?: last
-                continue
+    /** Parse an authorized, clear audio-only DASH manifest. Protected manifests are not supported. */
+    private fun clearDash(xml: String): Map<String, Any?> {
+        require(xml.length <= 2_000_000 && !xml.contains("<!DOCTYPE", true) && !xml.contains("<!ENTITY", true)) { "Invalid DASH manifest" }
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+        parser.setInput(StringReader(xml))
+        var reps = 0
+        var hasTemplate = false
+        var codec: String? = null
+        var sampleRate: Int? = null
+        var bandwidth: Int? = null
+        var mime: String? = null
+        var baseUrl = false
+        var relative = false
+        while (parser.eventType != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == XmlPullParser.START_TAG) {
+                val name = parser.name
+                require(name != "ContentProtection" && name != "pssh" && name != "Laurl") { "Protected DASH is not supported" }
+                for (i in 0 until parser.attributeCount) {
+                    require(parser.getAttributeName(i) != "href") { "External DASH references are not supported" }
+                }
+                when(name) {
+                    "MPD" -> require(parser.getAttributeValue(null, "type") != "dynamic") { "Live DASH is not supported" }
+                    "AdaptationSet" -> { mime = parser.getAttributeValue(null,"mimeType") ?: mime }
+                    "Representation" -> {
+                        reps++
+                        codec = parser.getAttributeValue(null,"codecs")
+                        sampleRate = parser.getAttributeValue(null,"audioSamplingRate")?.toIntOrNull()
+                        bandwidth = parser.getAttributeValue(null,"bandwidth")?.toIntOrNull()
+                        mime = parser.getAttributeValue(null,"mimeType") ?: mime
+                    }
+                    "BaseURL" -> {
+                        val value = parser.nextText().trim()
+                        require(value.startsWith("https://")) { "Unsupported DASH base URL" }
+                        baseUrl = true
+                    }
+                    "SegmentTemplate" -> {
+                        hasTemplate = true
+                        for (a in listOf("initialization", "media")) {
+                            val v = parser.getAttributeValue(null,a) ?: continue
+                            if (!v.startsWith("https://")) {
+                                require(!v.contains("://") && !v.startsWith("//")) { "Unsupported DASH segment URL" }
+                                relative = true
+                            }
+                        }
+                    }
+                    "SegmentList", "SegmentBase" -> throw IOException("Unsupported DASH segment layout")
+                }
             }
-            if (r.optString("assetPresentation") == "PREVIEW") { last = "TIDAL only gave a preview (is your subscription active?)"; continue }
-            if (r.optString("manifestMimeType") != "application/vnd.tidal.bts") continue
-            val manifest = JSONObject(String(Base64.decode(r.optString("manifest"), Base64.DEFAULT)))
-            if (manifest.optString("encryptionType", "NONE") != "NONE") continue
-            val url = manifest.optJSONArray("urls")?.optString(0)
-            if (!url.isNullOrEmpty()) {
-                fun field(name: String): Int? = r.optInt(name, manifest.optInt(name, 0)).takeIf { it > 0 }
-                return mapOf("url" to url, "requested" to quality,
-                    "quality" to r.optString("audioQuality").takeIf { it.isNotBlank() },
-                    "codec" to manifest.optString("codecs").takeIf { it.isNotBlank() },
-                    "mime" to manifest.optString("mimeType").takeIf { it.isNotBlank() },
+            parser.next()
+        }
+        require(reps == 1 && hasTemplate && (!relative || baseUrl) &&
+            (mime?.startsWith("audio/") == true || codec?.contains("flac", true) == true)) { "Unsupported DASH audio manifest" }
+        val dir = File(ctx?.cacheDir ?: throw IOException("App not initialized"), "tidal-mpd")
+        dir.mkdirs()
+        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86400000L }?.forEach { it.delete() }
+        val file = File.createTempFile("audio-", ".mpd", dir)
+        file.writeText(xml, Charsets.UTF_8)
+        return mapOf("url" to android.net.Uri.fromFile(file).toString(), "codec" to codec,
+            "mime" to mime, "sampleRate" to sampleRate, "bitrate" to bandwidth, "manifestType" to "DASH")
+    }
+
+    private fun stream(id: String, quality: String, strict: Boolean = false): Map<String, Any?> {
+        require(quality in listOf("LOW","HIGH","LOSSLESS","HI_RES_LOSSLESS")) { "Unknown quality" }
+        val tries = if (strict) listOf(quality) else when (quality) {
+            "LOW" -> listOf("LOW")
+            "HIGH" -> listOf("HIGH", "LOW")
+            else -> listOf(quality, "LOSSLESS", "HIGH", "LOW")
+        }
+        val reasons = mutableListOf<String>()
+        for (q in tries.distinct()) {
+            try {
+                val r = req("GET", "/tracks/$id/playbackinfopostpaywall",
+                    mapOf("audioquality" to q, "playbackmode" to "STREAM", "assetpresentation" to "FULL"))
+                if (r.optString("assetPresentation") == "PREVIEW") throw IOException("Only a preview is available")
+                val returned = r.optString("audioQuality").takeIf { it.isNotBlank() }
+                if (strict && returned != q) throw IOException("Service returned ${returned ?: "unknown quality"} instead")
+                val raw = String(Base64.decode(r.optString("manifest"), Base64.DEFAULT), Charsets.UTF_8)
+                val info = when (r.optString("manifestMimeType")) {
+                    "application/dash+xml" -> clearDash(raw)
+                    "application/vnd.tidal.bts" -> {
+                        val manifest = JSONObject(raw)
+                        require(manifest.optString("encryptionType", "NONE") == "NONE") { "Protected stream not supported" }
+                        val url = manifest.optJSONArray("urls")?.optString(0)
+                        require(!url.isNullOrEmpty() && url.startsWith("https://")) { "No HTTPS stream" }
+                        fun field(n: String): Int? = manifest.optInt(n,0).takeIf { it > 0 }
+                        mapOf("url" to url, "codec" to manifest.optString("codecs").takeIf { it.isNotBlank() },
+                            "mime" to manifest.optString("mimeType").takeIf { it.isNotBlank() }, "manifestType" to "Direct",
+                            "sampleRate" to field("sampleRate"), "bitDepth" to field("bitDepth"),
+                            "bitrate" to field("bitrate"), "channels" to field("channels"))
+                    }
+                    else -> throw IOException("Unsupported stream manifest")
+                }
+                fun field(name: String): Int? = r.optInt(name,0).takeIf { it > 0 } ?: (info[name] as? Int)
+                return info + mapOf("requested" to quality, "quality" to returned,
                     "sampleRate" to field("sampleRate"), "bitDepth" to field("bitDepth"),
-                    "bitrate" to field("bitrate"), "channels" to field("channels"))
+                    "bitrate" to field("bitrate"), "channels" to field("channels"),
+                    "fallback" to if (q != quality || (returned != null && returned != quality))
+                        (reasons + if (returned != q) listOf("Service returned ${returned ?: "unknown"}") else emptyList()).joinToString("; ").ifBlank { "Requested quality unavailable" } else null)
+            } catch (e: Exception) {
+                // Do not include signed media URLs in messages.
+                val reason = if (e is IOException || e is IllegalArgumentException)
+                    (e.message ?: "Stream unavailable").substringBefore("https://").take(160)
+                else "Stream manifest could not be read"
+                reasons.add("$q: $reason")
             }
         }
-        throw IOException(last)
+        throw IOException(reasons.joinToString("; ").ifBlank { "No playable stream" })
     }
 
     private fun favoriteIds(): Map<String, Any?> {
