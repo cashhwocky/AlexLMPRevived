@@ -1833,7 +1833,7 @@ class _XpSearchPageState extends State<XpSearchPage> {
     return Column(
       children: [
         SizedBox(height: top + 10),
-        Padding(padding: const EdgeInsets.fromLTRB(18, 4, 18, 12), child: Align(alignment: Alignment.centerLeft, child: Text('Search', style: xpT(30, w: FontWeight.w700, ls: -.8)))),
+        if(widget.back) Padding(padding: const EdgeInsets.fromLTRB(18, 4, 18, 12), child: Align(alignment: Alignment.centerLeft, child: Text('Search', style: xpT(30, w: FontWeight.w700, ls: -.8)))),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: AnimatedContainer(
@@ -3270,6 +3270,7 @@ void showXpQueueSheet(BuildContext context) {
                   ),
                   XpSongRow(track: cur, shape: XpShape.cookie9, onTap: () {}),
                 ],
+                ListTile(leading:const Icon(Icons.graphic_eq_rounded),title:const Text('Upcoming Tidal quality'),subtitle:Text(_revivedQualities[appState.str('tidal_quality','LOSSLESS')]??'Lossless'),trailing:const Icon(Icons.chevron_right_rounded),onTap:()=>showRevivedQuality(ctx)),
                 if (queued.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
@@ -3682,6 +3683,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
         if (_sort == 1) tracks = [...tracks]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
         if (_sort == 2) tracks = [...tracks]..sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
         final all = _tracks;
+        final playTracks = widget.kind == XpCollKind.liked && _sourceFilter != 'All' ? tracks : all;
         final tidalLikes = widget.kind == XpCollKind.liked || _tdType == 'favorites';
         final loading = all.isEmpty && (tidalLikes && Tidal.status.value.signedIn ? Tidal.favoritesLoading.value : _future != null && _page == null);
         final item = _libItem;
@@ -3759,7 +3761,8 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                         Expanded(
                           child: XpPress(
                             onTap: () {
-                              xpPlay(all, 0);
+                              if(playTracks.isEmpty)return;
+                              xpPlay(playTracks, 0);
                               openPlayer(context);
                             },
                             child: Container(
@@ -3777,7 +3780,8 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                         Expanded(
                           child: XpPress(
                             onTap: () {
-                              xpPlay(all, 0, shuffle: true);
+                              if(playTracks.isEmpty)return;
+                              xpPlay(playTracks, 0, shuffle: true);
                               openPlayer(context);
                             },
                             child: Container(
@@ -4430,6 +4434,9 @@ class XpSettingsPage extends StatelessWidget {
 
   static List<Widget> _playback(BuildContext context) => [
         xpSettingsGroup(context, 'Playing', [
+          xpSettingsToggle(context, Icons.history_rounded, 'Resume last session', 'Restore playback position', appState.b('resume_last',true),(v)=>appState.setB('resume_last',v)),
+          xpSettingsToggle(context, Icons.compare_arrows_rounded, 'Crossfade', 'Blend the transition between songs',appState.b('crossfade_on'),(v)=>appState.setB('crossfade_on',v)),
+          if(appState.b('crossfade_on')) Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Crossfade duration · ${appState.d('crossfade_secs',6.0).round()} s'),Slider(value:appState.d('crossfade_secs',6.0).clamp(1.0,12.0).toDouble(),min:1,max:12,divisions:11,onChanged:(v)=>appState.setD('crossfade_secs',v))])),
           xpSettingsToggle(context, Icons.blur_on_rounded, 'Smooth play & pause', 'Fade the volume gently',
               appState.b('smooth_fade'), (v) => appState.setB('smooth_fade', v)),
           xpSettingsToggle(context, Icons.fast_forward_rounded, 'Skip silence', 'Trim quiet gaps',
@@ -4481,6 +4488,7 @@ class XpSettingsPage extends StatelessWidget {
           ),
           xpSettingsToggle(context, Icons.palette_outlined, 'Accent from album art', 'Changes with every song',
               appState.b('xp_dynamic', false), (v) => appState.setB('xp_dynamic', v)),
+          xpSettingsRow(context, Icons.animation_rounded, 'Animation speed', '${appState.d('animation_speed',1.0)}×', () => showModalBottomSheet<void>(context:context,builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[for(final v in const [0.5,1.0,1.5,2.0])ListTile(title:Text('$v×'),onTap:(){appState.setD('animation_speed',v);timeDilation=v;Navigator.pop(ctx);})])))),
           xpSettingsToggle(context, Icons.speed_rounded, 'High refresh rate', 'Smoother scrolling',
               appState.b('high_refresh', true), (v) {
             appState.setB('high_refresh', v);
@@ -4730,7 +4738,7 @@ class _SpShellState extends State<SpShell> {
   }
 
   Widget _page(int i) => switch (i) {
-        1 => const XpSearchPage(),
+        1 => const _RevivedSearchHub(),
         2 => const SpLibraryPage(),
         _ => SpHomePage(aiChatBuilder: widget.aiChatBuilder),
       };
@@ -4781,7 +4789,7 @@ class _SpShellState extends State<SpShell> {
                 ),
               ),
             ),
-          Positioned(
+          if(MediaQuery.of(context).viewInsets.bottom == 0) Positioned(
             left: 0,
             right: 0,
             bottom: 0,
@@ -5196,14 +5204,16 @@ class _SpHomePageState extends State<SpHomePage> {
                     Padding(padding: const EdgeInsets.all(18), child: OutlinedButton.icon(onPressed: () => spOpenSearch(context), icon: const Icon(Icons.search_rounded), label: Text(_homeSection == 1 ? 'Discover on Tidal' : 'Search Tidal releases'))),
                   if (yt && !tidalOnly) ...[
                     spAccountBanner(context),
-                    ..._yt(context, _homeSection == 2 ? shelves.where((s) => RegExp('new|release', caseSensitive: false).hasMatch(s.title)).toList() : shelves, snap.connectionState == ConnectionState.waiting),
+                    if(_homeSection==2 && !snap.hasError && snap.connectionState!=ConnectionState.waiting && !shelves.any((s)=>RegExp('new|release',caseSensitive:false).hasMatch(s.title)))
+                      const Padding(padding:EdgeInsets.all(20),child:Text('No new-release shelf is available from your music service.'))
+                    else ..._yt(context, _homeSection == 2 ? shelves.where((s) => RegExp('new|release', caseSensitive: false).hasMatch(s.title)).toList() : shelves, snap.connectionState == ConnectionState.waiting),
                   ],
                   if (_homeSection == 0 && Tidal.status.value.signedIn && (Tidal.cachedFavorites?.isNotEmpty ?? false) && appState.b('revived_home_tidal', true))
                     spShelf(context, 'From your Tidal', [
                       for (final t in Tidal.cachedFavorites!.take(12))
                         SpCard(art: xpTrackArt(t), title: t.title, sub: t.artist, onTap: () { final list = Tidal.cachedFavorites ?? const <TrackItem>[]; final i=list.indexWhere((x)=>x.id==t.id); if(i>=0)xpPlay(list,i); }),
                     ], onViewAll: () => tidalOpen(context, 'favorites:', 'Tidal favorites')),
-                  if (!yt) ..._local(context),
+                  if (!yt || _homeSection == 1) ..._local(context),
                 ],
               ),
             );
@@ -6020,22 +6030,38 @@ class _RevivedSaveSheet extends StatefulWidget {
 class _RevivedSaveSheetState extends State<_RevivedSaveSheet> {
   String _query='';
   final Set<String> _added={},_busy={};
+  final Map<String,TrackItem> _matches={};
   late Future<List<(String,String,String,String?)>> _remote;
   @override void initState(){super.initState();_remote=_load();Tidal.status.addListener(_reload);ytAccount.addListener(_reload);}
   void _reload(){if(mounted)setState(()=>_remote=_load());}
   @override void dispose(){Tidal.status.removeListener(_reload);ytAccount.removeListener(_reload);super.dispose();}
   Future<List<(String,String,String,String?)>> _load() async {
     final t=widget.track; final out=<(String,String,String,String?)>[];
-    if(t.isTidal && Tidal.status.value.signedIn){for(final p in await Tidal.playlists())if(p['mine']==true)out.add(('Tidal',p['id'].toString(),p['title'].toString(),p['image'] as String?));}
-    if(t.isYouTube && ytAccount.value.signedIn){for(final p in await YouTubeMusic.libraryPlaylists(refresh:true))if(YouTubeMusic.isOwnPlaylist(p.playlistId))out.add(('YouTube Music',p.playlistId,p.title,p.thumbnail));}
+    String norm(String s)=>s.trim().toLowerCase().replaceAll(RegExp(r'\s+'),' ');
+    TrackItem? match(List<TrackItem> list){
+      final same=list.where((x)=>norm(x.title)==norm(t.title)&&norm(x.artist)==norm(t.artist)&&x.durationSeconds>0&&t.durationSeconds>0&&(x.durationSeconds-t.durationSeconds).abs()<=2).toList();
+      final ids=<String>{};final unique=same.where((x)=>ids.add(x.id)).toList();
+      return unique.length==1?unique.first:null;
+    }
+    final matches=<String,TrackItem>{};
+    if(Tidal.status.value.signedIn){
+      final found=t.isTidal?t:await Tidal.search('${t.title} ${t.artist}').then((v)=>match(Tidal._tracks(v['tracks']))).catchError((_)=>null);
+      if(found!=null){matches['Tidal']=found;for(final p in await Tidal.playlists())if(p['mine']==true)out.add(('Tidal',p['id'].toString(),p['title'].toString(),p['image'] as String?));}
+    }
+    if(ytAccount.value.signedIn){
+      final found=t.isYouTube?t:await YouTubeMusic.search('${t.title} ${t.artist}').then(match).catchError((_)=>null);
+      if(found!=null){matches['YouTube Music']=found;for(final p in await YouTubeMusic.libraryPlaylists(refresh:true))if(YouTubeMusic.isOwnPlaylist(p.playlistId))out.add(('YouTube Music',p.playlistId,p.title,p.thumbnail));}
+    }
+    _matches.clear();_matches.addAll(matches);
     return out;
   }
   Future<void> _add(String service,String id,String title)async{
-    final key='$service:$id'; if(_busy.contains(key)||_added.contains(key))return;
+    final key='$service:$id'; final matched=_matches[service]; if(matched==null||_busy.contains(key)||_added.contains(key))return;
+    if(matched.id!=widget.track.id){final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text('Save matching track?'),content:Text('${matched.title} · ${matched.artist}\n$service · ${matched.durationSeconds}s'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))]));if(ok!=true||!mounted)return;}
     setState(()=>_busy.add(key));
     try{
-      if(service=='Tidal'){final rows=await Tidal.playlistTracks(id);if(!rows.any((x)=>x.id==widget.track.id))await Tidal.editPlaylist(id,add:[Tidal.idOf(widget.track)]);}
-      else {final rows=await YouTubeMusic.playlistPage(id,title:title);if(!rows.tracks.any((x)=>x.ytVideoId==widget.track.ytVideoId))await YouTubeMusic.editPlaylist(id,add:[widget.track.ytVideoId!]);}
+      if(service=='Tidal'){final rows=await Tidal.playlistTracks(id);if(!rows.any((x)=>x.id==matched.id))await Tidal.editPlaylist(id,add:[Tidal.idOf(matched)]);}
+      else {final rows=await YouTubeMusic.playlistPage(id,title:title);if(!rows.tracks.any((x)=>x.ytVideoId==matched.ytVideoId))await YouTubeMusic.editPlaylist(id,add:[matched.ytVideoId!]);}
       if(mounted)setState(()=>_added.add(key)); appNotice.value='Saved to $title';
     }catch(e){if(mounted)xpSnack(context,xpErrorText(e));}finally{if(mounted)setState(()=>_busy.remove(key));}
   }
@@ -6056,11 +6082,12 @@ class _RevivedSaveSheetState extends State<_RevivedSaveSheet> {
             if(service=='Tidal'?!Tidal.status.value.signedIn:!ytAccount.value.signedIn)
               ListTile(leading:const Icon(Icons.person_add_alt_1_rounded),title:Text('Connect $service'),onTap:()=>service=='Tidal'?showTidalSheet(context):showYtAccountSheet(context))
             else if(service=='Tidal'?!t.isTidal:!t.isYouTube)
-              Padding(padding:const EdgeInsets.symmetric(horizontal:20,vertical:8),child:Text('Open the matching recording on $service to save it there.',style:xpT(12,c:cs.onSurfaceVariant))),
+              Padding(padding:const EdgeInsets.symmetric(horizontal:20,vertical:8),child:Text('Matching recordings are checked before saving.',style:xpT(12,c:cs.onSurfaceVariant))),
             FutureBuilder<List<(String,String,String,String?)>>(future:_remote,builder:(context,snap){
-              if(service=='Tidal'?!t.isTidal||!Tidal.status.value.signedIn:!t.isYouTube||!ytAccount.value.signedIn)return const SizedBox.shrink();
+              if(service=='Tidal'?!Tidal.status.value.signedIn:!ytAccount.value.signedIn)return const SizedBox.shrink();
               if(snap.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(12),child:Center(child:CircularProgressIndicator()));
               if(snap.hasError)return ListTile(title:Text(xpErrorText(snap.error)),trailing:IconButton(onPressed:_reload,icon:const Icon(Icons.refresh_rounded)));
+              if(!_matches.containsKey(service))return const ListTile(title:Text('No unambiguous matching recording found'));
               final rows=(snap.data??const <(String,String,String,String?)>[]).where((p)=>p.$1==service&&p.$3.toLowerCase().contains(_query)).toList();
               return Column(children:[if(rows.isEmpty)const ListTile(title:Text('No editable playlists found')),
                 for(final p in rows)ListTile(leading:ClipRRect(borderRadius:BorderRadius.circular(6),child:SizedBox(width:45,height:45,child:xpUrlArt(p.$4))),title:Text(p.$3,maxLines:1,overflow:TextOverflow.ellipsis),trailing:_busy.contains('${p.$1}:${p.$2}')?const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2)):Icon(_added.contains('${p.$1}:${p.$2}')?Icons.check_circle_rounded:Icons.radio_button_unchecked_rounded,color:cs.primary),onTap:()=>_add(p.$1,p.$2,p.$3))]);
@@ -7112,8 +7139,24 @@ class TidalGridPage extends StatelessWidget {
 }
 
 /// Search the TIDAL catalog.
+class _RevivedSearchHub extends StatelessWidget {
+  const _RevivedSearchHub();
+  @override Widget build(BuildContext context) => ListenableBuilder(listenable:Listenable.merge([Tidal.status,ytAccount,appState]),builder:(context,_){
+    final tidal=Tidal.status.value.signedIn;
+    final useTidal=tidal&&(appState.str('revived_search_service',spTidalFirst()?'tidal':'youtube')=='tidal');
+    return Column(children:[
+      Padding(padding:EdgeInsets.fromLTRB(16,MediaQuery.of(context).padding.top+8,16,0),child:Row(children:[
+        Expanded(child:Text('Search',style:xpT(27,w:FontWeight.w700))),
+        if(tidal) TextButton(onPressed:()=>appState.setStr('revived_search_service',useTidal?'youtube':'tidal'),child:Text(useTidal?'Tidal ▾':'YouTube Music ▾')),
+        if(!tidal) IconButton(tooltip:'Connect Tidal',onPressed:()=>showTidalSheet(context),icon:const Icon(Icons.person_add_alt_1_rounded)),
+      ])),
+      Expanded(child:MediaQuery.removePadding(context:context,removeTop:true,child:useTidal?const TidalSearchPage(embedded:true):const XpSearchPage())),
+    ]);
+  });
+}
 class TidalSearchPage extends StatefulWidget {
-  const TidalSearchPage({super.key});
+  final bool embedded;
+  const TidalSearchPage({super.key,this.embedded=false});
   @override
   State<TidalSearchPage> createState() => _TidalSearchPageState();
 }
@@ -7150,7 +7193,7 @@ class _TidalSearchPageState extends State<TidalSearchPage> {
             Padding(
               padding: EdgeInsets.fromLTRB(4, top + 8, 14, 8),
               child: Row(children: [
-                IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.maybePop(context)),
+                if(!widget.embedded) IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.maybePop(context)),
                 Expanded(
                   child: Container(
                     height: 46,
@@ -7162,7 +7205,7 @@ class _TidalSearchPageState extends State<TidalSearchPage> {
                       Expanded(
                         child: TextField(
                           controller: _q,
-                          autofocus: true,
+                          autofocus: !widget.embedded,
                           onChanged: _run,
                           onSubmitted: _run,
                           style: xpT(15, w: FontWeight.w500),
@@ -7181,7 +7224,7 @@ class _TidalSearchPageState extends State<TidalSearchPage> {
             ),
             Expanded(
               child: _f == null
-                  ? const SizedBox()
+                  ? _XpEmpty(icon:Icons.search_rounded,title:'Search Tidal',sub:'Find songs, albums, artists and playlists.')
                   : FutureBuilder<Map<String, dynamic>>(
                       future: _f,
                       builder: (context, snap) {
@@ -7194,10 +7237,10 @@ class _TidalSearchPageState extends State<TidalSearchPage> {
                         final albums = Tidal._maps(m['albums']);
                         final artists = Tidal._maps(m['artists']);
                         final pls = Tidal._maps(m['playlists']);
-                        return ListView(padding: EdgeInsets.only(bottom: 40 + MediaQuery.of(context).padding.bottom), children: [
+                        return ListView(padding: EdgeInsets.only(bottom: widget.embedded?xpBottomPad(context):40+MediaQuery.of(context).padding.bottom), children: [
                           if (tracks.isNotEmpty) ...[
                             xpSection(context, 'Tracks'),
-                            for (var i = 0; i < min(10, tracks.length); i++)
+                            for (var i = 0; i < tracks.length; i++)
                               XpSongRow(track: tracks[i], onTap: () => xpPlay(tracks, i)),
                           ],
                           if (artists.isNotEmpty)
