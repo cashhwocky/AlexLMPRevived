@@ -3637,6 +3637,8 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
         final item = _libItem;
         final saved = item != null && LibraryStore.isSaved(item);
         final isAlbum = widget.kind == XpCollKind.album;
+        // YouTube albums saved as "OLAK5uy" playlists and TIDAL albums get the album layout too.
+        final albumLike = isAlbum || _tdType == 'album' || (widget.kind == XpCollKind.ytPlaylist && (widget.id ?? '').startsWith('OLAK5uy'));
         final mins = all.fold<int>(0, (a, t) => a + t.durationSeconds) ~/ 60;
         final sub = [
           if (isAlbum) ...[
@@ -3670,7 +3672,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                 if (i == 0) {
                   final w = MediaQuery.of(context).size.width;
                   final coverSide = min(240.0, w * .6);
-                  final kindLabel = widget.kind == XpCollKind.liked ? 'Playlist' : isAlbum || _tdType == 'album' ? 'Album' : _tdType == 'mix' ? 'Mix' : 'Playlist';
+                  final kindLabel = widget.kind == XpCollKind.liked ? 'Playlist' : albumLike ? ((_page?.kind ?? '').isNotEmpty ? _page!.kind! : 'Album') : _tdType == 'mix' ? 'Mix' : 'Playlist';
                   final favBtn = _tdSavable
                       ? ValueListenableBuilder<int>(
                           valueListenable: Tidal.favRevision,
@@ -3770,7 +3772,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                           onTap: isAlbum && _page?.artistUrl != null ? () => Navigator.of(context).push(xpRoute(XpArtistPage(url: _page!.artistUrl!, name: _page!.artist))) : null,
                           child: Text.rich(TextSpan(children: [
                             if (sub.isNotEmpty) TextSpan(text: sub, style: xpT(13.5, w: FontWeight.w700)),
-                            TextSpan(text: '${sub.isNotEmpty ? ' · ' : ''}$kindLabel', style: xpT(12.5, w: FontWeight.w500, c: cs.onSurfaceVariant)),
+                            if (!sub.contains(kindLabel)) TextSpan(text: '${sub.isNotEmpty ? ' · ' : ''}$kindLabel', style: xpT(12.5, w: FontWeight.w500, c: cs.onSurfaceVariant)),
                           ]), maxLines: 2, overflow: TextOverflow.ellipsis),
                         ),
                         const SizedBox(height: 3),
@@ -3858,8 +3860,8 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                 }
                 final t = tracks[k];
                 final playing = audioHandler.currentTrack?.id == t.id;
-                if (isAlbum) {
-                  return XpPopIn(
+                if (albumLike) {
+                  return LRise(
                     index: k,
                     child: XpPress(
                       amount: 0.4,
@@ -5339,14 +5341,16 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
           () => Navigator.of(context).push(xpRoute(XpCollectionPage.local(playlist: pl))), kind: 'playlist'));
     }
     for (final i in LibraryStore.saved.reversed) {
-      out.add(_SpLibRow(xpUrlArt(i.thumbnail), i.title, '${i.kind == 'album' ? 'Album' : 'Playlist'} • ${i.subtitle}',
-          () => LibraryStore.open(context, i), kind: i.kind == 'album' ? 'album' : 'playlist'));
+      final album = i.kind == 'album' || i.id.startsWith('OLAK5uy');
+      out.add(_SpLibRow(xpUrlArt(i.thumbnail), i.title, '${album ? 'Album' : 'Playlist'} • ${i.subtitle}',
+          () => LibraryStore.open(context, i), kind: album ? 'album' : 'playlist'));
     }
     for (final p in _pls) {
       if (p.playlistId == 'LM') continue;
-      out.add(_SpLibRow(xpUrlArt(p.thumbnail), p.title, 'Playlist • ${p.subtitle}',
+      final album = p.playlistId.startsWith('OLAK5uy');
+      out.add(_SpLibRow(xpUrlArt(p.thumbnail), p.title, '${album ? 'Album' : 'Playlist'} • ${p.subtitle}',
           () => Navigator.of(context).push(xpRoute(XpCollectionPage.youtube(playlistId: p.playlistId, title: p.title, thumbnail: p.thumbnail))),
-          kind: 'playlist'));
+          kind: album ? 'album' : 'playlist'));
     }
     for (final a in _als) {
       out.add(_SpLibRow(xpUrlArt(a.thumbnail), a.title, 'Album • ${a.artist}',
