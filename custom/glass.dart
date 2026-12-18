@@ -16,18 +16,12 @@ Duration lgDur(int ms) => lgMotion == 0 ? Duration.zero : Duration(milliseconds:
 
 bool _lgLight(BuildContext context) => Theme.of(context).brightness == Brightness.light;
 
-final ui.ImageFilter _lgSaturate = () {
-  const s = 1.8;
-  const r = .2126 * (1 - s), g = .7152 * (1 - s), b = .0722 * (1 - s);
-  return const ui.ColorFilter.matrix(<double>[
-    r + s, g, b, 0, 0,
-    r, g + s, b, 0, 0,
-    r, g, b + s, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
-}();
 
-ui.ImageFilter _lgFilter(double blur) => ui.ImageFilter.compose(outer: _lgSaturate, inner: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur));
+// Saturation costs an extra full pass per frame, so only the blur is used live.
+ui.ImageFilter _lgFilter(double blur) => ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur, tileMode: TileMode.clamp);
+
+/// Real blur behind the tab bar and mini player (Settings > Appearance).
+bool get lgBlurOn => appState.b('lg_blur', true);
 
 /// Frosted glass: blurs and saturates whatever is behind it, with a bright
 /// specular rim (light from the top left) and a soft inner highlight.
@@ -41,20 +35,26 @@ class LGlass extends StatelessWidget {
   final double blur;
   final bool shadow;
   final Color? tint;
+  /// Blur what's behind (expensive). Only the tab bar and mini player use it;
+  /// everything else is drawn glass (gradient, rim, highlight) and costs nothing.
+  final bool blurred;
   const LGlass({super.key, this.child, this.radius = 22, this.circle = false, this.width, this.height, this.padding,
-      this.blur = 22, this.shadow = true, this.tint});
+      this.blur = 18, this.shadow = true, this.tint, this.blurred = false});
 
   @override
   Widget build(BuildContext context) {
     final light = _lgLight(context);
     final br = circle ? null : BorderRadius.circular(radius);
+    final live = blurred && lgBlurOn;
     final fill = DecoratedBox(
       decoration: BoxDecoration(
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: br,
         gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: light
             ? [Colors.white.withOpacity(.70), Colors.white.withOpacity(.45), Colors.white.withOpacity(.62)]
-            : [Colors.white.withOpacity(.20), Colors.white.withOpacity(.06), Colors.white.withOpacity(.12)],
+            : blurred && !live
+                ? [const Color(0xF0303034), const Color(0xF0232326), const Color(0xF02C2C30)]
+                : [Colors.white.withOpacity(.20), Colors.white.withOpacity(.07), Colors.white.withOpacity(.13)],
           stops: const [0, .5, 1]),
       ),
       child: DecoratedBox(
@@ -70,13 +70,15 @@ class LGlass extends StatelessWidget {
         borderRadius: br,
         boxShadow: shadow ? [BoxShadow(color: Colors.black.withOpacity(light ? .12 : .35), blurRadius: 24, offset: const Offset(0, 8))] : null,
       ),
-      child: ClipPath(
-        clipper: _LgClip(radius, circle),
-        child: BackdropFilter(
-          filter: _lgFilter(blur),
-          child: CustomPaint(foregroundPainter: _LgRim(radius, circle, light), child: fill),
-        ),
-      ),
+      child: live
+          ? RepaintBoundary(child: ClipPath(
+              clipper: _LgClip(radius, circle),
+              child: BackdropFilter(
+                filter: _lgFilter(blur),
+                child: CustomPaint(foregroundPainter: _LgRim(radius, circle, light, strength: 1.2), child: fill),
+              ),
+            ))
+          : CustomPaint(foregroundPainter: _LgRim(radius, circle, light), child: fill),
     );
   }
 }
@@ -93,38 +95,66 @@ class _LgClip extends CustomClipper<Path> {
   bool shouldReclip(_LgClip o) => o.r != r || o.circle != circle;
 }
 
-/// The specular rim and the inner top highlight that make it read as glass.
+/// Everything that makes it read as thick liquid glass, drawn with plain
+/// gradients (cheap): a curved top sheen, a specular streak along the top-left
+/// edge, light pooling at the bottom (refraction), an inner shadow that gives
+/// the edge thickness, and a faint iridescent rim.
 class _LgRim extends CustomPainter {
   final double r;
   final bool circle;
   final bool light;
-  _LgRim(this.r, this.circle, this.light);
+  final double strength;
+  _LgRim(this.r, this.circle, this.light, {this.strength = 1});
   @override
   void paint(Canvas c, Size s) {
+    if (s.isEmpty) return;
     final rect = Offset.zero & s;
-    final rr = circle
-        ? RRect.fromRectAndRadius(rect, Radius.circular(s.shortestSide / 2))
-        : RRect.fromRectAndRadius(rect, Radius.circular(min(r, s.shortestSide / 2)));
-    // Inner highlight on the top half.
+    final rad = circle ? s.shortestSide / 2 : min(r, s.shortestSide / 2);
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(rad));
+    final k = strength;
     c.save();
     c.clipRRect(rr);
-    c.drawRect(Rect.fromLTWH(0, 0, s.width, s.height * .5), Paint()
+    // Curved sheen over the top.
+    final sheen = Rect.fromCenter(center: Offset(s.width * .5, -s.height * .15), width: s.width * 1.5, height: s.height * 1.25);
+    c.drawOval(sheen, Paint()
+      ..shader = RadialGradient(colors: [Colors.white.withOpacity((light ? .55 : .22) * k), Colors.white.withOpacity(0)], stops: const [0, 1])
+          .createShader(sheen));
+    // Light pooling along the bottom edge, as if refracted through the glass.
+    final pool = Rect.fromCenter(center: Offset(s.width * .5, s.height * 1.05), width: s.width * 1.1, height: s.height * .9);
+    c.drawOval(pool, Paint()
+      ..shader = RadialGradient(colors: [Colors.white.withOpacity((light ? .25 : .12) * k), Colors.white.withOpacity(0)])
+          .createShader(pool));
+    // Inner shadow at the bottom: gives the edge thickness.
+    c.drawRRect(rr.deflate(1.4), Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
       ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          colors: [Colors.white.withOpacity(light ? .45 : .16), Colors.white.withOpacity(0)]).createShader(Rect.fromLTWH(0, 0, s.width, s.height * .5)));
+          colors: [Colors.black.withOpacity(0), Colors.black.withOpacity((light ? .06 : .22) * k)]).createShader(rect));
+    // Specular streak hugging the top-left curve.
+    c.drawRRect(rr.deflate(2.2), Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round
+      ..shader = LinearGradient(begin: Alignment.topLeft, end: const Alignment(.1, .2), colors: [
+        Colors.white.withOpacity((light ? .9 : .55) * k),
+        Colors.white.withOpacity(0),
+      ]).createShader(rect));
     c.restore();
-    // Rim: bright top-left, dim middle, soft bottom-right.
+    // Rim: bright top-left, faint iridescence, soft bottom-right.
     c.drawRRect(rr.deflate(.5), Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.1
       ..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [
-        Colors.white.withOpacity(light ? .95 : .62),
-        Colors.white.withOpacity(light ? .35 : .10),
-        Colors.white.withOpacity(light ? .70 : .34),
-      ], stops: const [0, .55, 1]).createShader(rect));
+        Colors.white.withOpacity(light ? .95 : .70),
+        const Color(0xFF9FE8FF).withOpacity(light ? .25 : .22),
+        Colors.white.withOpacity(light ? .30 : .08),
+        const Color(0xFFFFA8E0).withOpacity(light ? .25 : .20),
+        Colors.white.withOpacity(light ? .75 : .42),
+      ], stops: const [0, .3, .55, .78, 1]).createShader(rect));
   }
 
   @override
-  bool shouldRepaint(_LgRim o) => o.r != r || o.circle != circle || o.light != light;
+  bool shouldRepaint(_LgRim o) => o.r != r || o.circle != circle || o.light != light || o.strength != strength;
 }
 
 /// The bright pill that slides inside glass bars (selected tab, toggle).
@@ -139,14 +169,15 @@ class LPill extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: light
-            ? [Colors.white, Colors.white.withOpacity(.75)]
-            : [Colors.white.withOpacity(.36 - lift * .12), Colors.white.withOpacity(.12 - lift * .04)]),
-        border: Border.all(color: Colors.white.withOpacity(light ? .9 : .50 + lift * .3), width: 1),
+            ? [Colors.white, Colors.white.withOpacity(.78)]
+            : [Colors.white.withOpacity(.30 - lift * .10), Colors.white.withOpacity(.10 - lift * .03), Colors.white.withOpacity(.18 - lift * .06)],
+          stops: light ? null : const [0, .55, 1]),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(light ? .10 : .25), blurRadius: 12 + lift * 14, offset: Offset(0, 4 + lift * 4)),
-          if (lift > 0) BoxShadow(color: Colors.white.withOpacity(.10 * lift), blurRadius: 18, spreadRadius: 1),
+          BoxShadow(color: Colors.black.withOpacity(light ? .12 : .30), blurRadius: 12 + lift * 14, offset: Offset(0, 4 + lift * 5)),
+          if (lift > 0) BoxShadow(color: Colors.white.withOpacity(.12 * lift), blurRadius: 20, spreadRadius: 1),
         ],
       ),
+      child: CustomPaint(painter: _LgRim(radius, false, light, strength: 1.5 + lift * .6)),
     );
   }
 }
@@ -163,8 +194,9 @@ class LGlassTabs extends StatefulWidget {
   final double radius;
   final double inset;
   final bool glass;
+  final bool blurred;
   const LGlassTabs({super.key, required this.count, required this.index, required this.onChanged, required this.item,
-      this.height = 44, this.radius = 22, this.inset = 4, this.glass = true});
+      this.height = 44, this.radius = 22, this.inset = 4, this.glass = true, this.blurred = false});
   @override
   State<LGlassTabs> createState() => _LGlassTabsState();
 }
@@ -266,7 +298,7 @@ class _LGlassTabsState extends State<LGlassTabs> with TickerProviderStateMixin {
       );
     });
     final sized = SizedBox(height: widget.height, child: bar);
-    return widget.glass ? LGlass(radius: widget.radius, child: sized) : sized;
+    return widget.glass ? LGlass(radius: widget.radius, blurred: widget.blurred, child: sized) : sized;
   }
 }
 
@@ -407,7 +439,6 @@ class _LAmbientState extends State<LAmbient> with SingleTickerProviderStateMixin
   @override
   void initState() {
     super.initState();
-    if (lgFull) _drift.repeat(reverse: true);
     xpNowPlaying.addListener(_resolve);
     _resolve();
   }
@@ -451,7 +482,7 @@ class _LAmbientState extends State<LAmbient> with SingleTickerProviderStateMixin
     final second = hsl.withHue((hsl.hue + 38) % 360).toColor();
     final k = widget.strength * (light ? .35 : 1);
     return IgnorePointer(
-      child: SizedBox(
+      child: RepaintBoundary(child: SizedBox(
         height: widget.height,
         child: TweenAnimationBuilder<Color?>(
           tween: ColorTween(end: base),
@@ -483,7 +514,7 @@ class _LAmbientState extends State<LAmbient> with SingleTickerProviderStateMixin
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -554,6 +585,7 @@ class _LBreathState extends State<LBreath> with TickerProviderStateMixin {
 
   void _set(bool playing) {
     if (!mounted) return;
+    return;
     final to = playing ? 1.0 : .88;
     if (lgMotion == 0) {
       _size.value = to;
@@ -575,12 +607,15 @@ class _LBreathState extends State<LBreath> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  // The cover stays still (no pulse, no zoom on pause).
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
+  Widget build(BuildContext context) => widget.child;
+
+  Widget buildAnimated(BuildContext context) => AnimatedBuilder(
         animation: Listenable.merge([_beat, _size]),
         builder: (context, child) =>
             Transform.scale(scale: _size.value * (1 + .014 * Curves.easeInOut.transform(_beat.value)), child: child),
-        child: widget.child,
+        child: RepaintBoundary(child: widget.child),
       );
 }
 
@@ -878,6 +913,7 @@ class LNavBar extends StatelessWidget {
         height: 62,
         radius: 31,
         inset: 5,
+        blurred: true,
         onChanged: onSelect,
         item: (context, i, sel) {
           final c = Color.lerp(cs.onSurfaceVariant, cs.onSurface, sel)!;
@@ -929,7 +965,6 @@ class _LMiniPlayerState extends State<LMiniPlayer> with SingleTickerProviderStat
       builder: (context, _) {
         final t = audioHandler.currentTrack;
         if (t == null) return const SizedBox(width: double.infinity);
-        final liked = appState.isLiked(t.id);
         return Padding(
           padding: EdgeInsets.fromLTRB(14, 0, 14, widget.bottomGap),
           child: GestureDetector(
@@ -942,6 +977,7 @@ class _LMiniPlayerState extends State<LMiniPlayer> with SingleTickerProviderStat
             child: LGlass(
               radius: 20,
               height: 58,
+              blurred: true,
               child: Stack(children: [
                 AnimatedBuilder(
                   animation: _dx,
@@ -969,18 +1005,7 @@ class _LMiniPlayerState extends State<LMiniPlayer> with SingleTickerProviderStat
                         ]),
                       ),
                     ),
-                    XpPress(
-                      onTap: () => appState.toggleLike(t.id),
-                      child: Padding(
-                        padding: const EdgeInsets.all(9),
-                        child: AnimatedSwitcher(
-                          duration: lgDur(300),
-                          transitionBuilder: (c, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.elasticOut), child: c),
-                          child: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                              key: ValueKey(liked), size: 21, color: liked ? cs.primary : cs.onSurface),
-                        ),
-                      ),
-                    ),
+                    LSaveButton(track: t, size: 40, glass: false),
                     StreamBuilder<bool>(
                       stream: audioHandler.player.playingStream,
                       initialData: audioHandler.player.playing,
@@ -1084,7 +1109,7 @@ class _LSeekState extends State<LSeek> {
                       curve: Curves.easeOutBack,
                       width: tw,
                       height: th,
-                      child: LGlass(radius: th / 2, blur: 10, child: const SizedBox.expand()),
+                      child: LGlass(radius: th / 2, child: const SizedBox.expand()),
                     ),
                   ),
                 ]),
@@ -1203,15 +1228,7 @@ class _LPlayerBodyState extends State<LPlayerBody> {
               ]),
             )),
             const SizedBox(width: 10),
-            ListenableBuilder(listenable: appState, builder: (context, _) {
-              final liked = appState.isLiked(t.id);
-              return LGlassButton(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                  size: 44, color: liked ? cs.primary : null, tip: liked ? 'Unlike' : 'Like', onTap: () {
-                HapticFeedback.lightImpact();
-                audioHandler.ensureInLibrary(t);
-                appState.toggleLike(t.id);
-              });
-            }),
+            LSaveButton(track: t, size: 44),
           ]),
           SizedBox(height: compact ? 8 : 14),
           LSeek(track: t),
@@ -1425,12 +1442,10 @@ class LArtistHero extends StatelessWidget {
               final off = controller.hasClients ? controller.offset : 0.0;
               final up = max(0.0, off);
               final pull = min(0.0, off);
-              final blur = lgFull ? (up / 60).clamp(0.0, 8.0) : 0.0;
-              Widget img = Transform.translate(offset: Offset(0, up * .5 + pull), child: Transform.scale(scale: 1 + (-pull / h) * 1.2, alignment: Alignment.bottomCenter, child: child));
-              if (blur > .2) img = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur), child: img);
-              return img;
+              return Opacity(opacity: (1 - up / (h * 1.3)).clamp(0.0, 1.0),
+                  child: Transform.translate(offset: Offset(0, up * .5 + pull), child: Transform.scale(scale: 1 + (-pull / h) * 1.2, alignment: Alignment.bottomCenter, child: child)));
             },
-            child: SizedBox(height: h, width: w, child: xpUrlArt(xpHiRes(image), icon: Icons.person_rounded)),
+            child: RepaintBoundary(child: SizedBox(height: h, width: w, child: xpUrlArt(xpHiRes(image), icon: Icons.person_rounded))),
           ),
           const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
               colors: [Color(0x66000000), Color(0x00000000), Color(0x00000000), kLgBase], stops: [0, .25, .5, 1]))),
@@ -1480,12 +1495,10 @@ class LTopBar extends StatelessWidget {
         final k = ((off - showAfter) / 70).clamp(0.0, 1.0);
         return Stack(children: [
           if (k > 0)
-            Positioned(left: 0, right: 0, top: 0, height: top + 58, child: Opacity(opacity: k, child: ClipRect(child: BackdropFilter(
-              filter: _lgFilter(24),
-              child: DecoratedBox(decoration: BoxDecoration(
-                color: kLgBase.withOpacity(.55),
+            Positioned(left: 0, right: 0, top: 0, height: top + 58, child: Opacity(opacity: k, child: DecoratedBox(decoration: BoxDecoration(
+                color: const Color(0xF2161616),
                 border: Border(bottom: BorderSide(color: Colors.white.withOpacity(.08))),
-              )))))),
+              )))),
           Padding(
             padding: EdgeInsets.fromLTRB(12, top + 8, 12, 0),
             child: Row(children: [
@@ -1612,4 +1625,58 @@ class LLyricsBackdrop extends StatelessWidget {
           );
         },
       );
+}
+
+// ═══════════════════════════════ Save button ═══════════════════════════════
+
+/// Spotify-style save: tap once to save to Liked songs (the circle fills with
+/// a check), tap again to pick playlists (TIDAL, YouTube Music, this phone)
+/// or remove it from Liked songs.
+class LSaveButton extends StatelessWidget {
+  final TrackItem track;
+  final double size;
+  final bool glass;
+  const LSaveButton({super.key, required this.track, this.size = 44, this.glass = true});
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final saved = appState.isLiked(track.id);
+        final icon = AnimatedSwitcher(
+          duration: lgDur(320),
+          transitionBuilder: (c, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.elasticOut, reverseCurve: Curves.easeIn), child: c),
+          child: saved
+              ? Container(key: const ValueKey('on'), width: size * .58, height: size * .58,
+                  decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: cs.primary.withOpacity(.5), blurRadius: 12)]),
+                  child: Icon(Icons.check_rounded, size: size * .42, color: cs.onPrimary))
+              : Container(key: const ValueKey('off'), width: size * .58, height: size * .58,
+                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: cs.onSurface, width: 1.8)),
+                  child: Icon(Icons.add_rounded, size: size * .44, color: cs.onSurface)),
+        );
+        void tap() {
+          if (appState.isLiked(track.id)) {
+            showRevivedSaveSheet(context, track);
+          } else {
+            HapticFeedback.mediumImpact();
+            audioHandler.ensureInLibrary(track);
+            appState.toggleLike(track.id);
+            xpSnack(context, 'Saved to Liked songs · tap again to add to a playlist');
+          }
+        }
+        return Semantics(
+          button: true,
+          label: saved ? 'Saved. Add to playlist' : 'Save to Liked songs',
+          child: XpPress(
+            onTap: tap,
+            child: glass
+                ? LGlass(circle: true, width: size, height: size, shadow: false, child: Center(child: icon))
+                : SizedBox(width: size, height: size, child: Center(child: icon)),
+          ),
+        );
+      },
+    );
+  }
 }

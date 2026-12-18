@@ -807,7 +807,7 @@ Route<T> xpRoute<T>(Widget page) => lgRoute<T>(page);
 
 void xpOpenShelf(BuildContext context, YtShelfItem it) {
   HapticFeedback.selectionClick();
-  if (it.kind == 'album') {
+  if (it.kind == 'album' || it.id.startsWith('MPREb')) {
     Navigator.of(context).push(xpRoute(XpCollectionPage.album(url: it.id, title: it.title, thumbnail: it.thumbnail)));
   } else if (it.kind == 'artist') {
     Navigator.of(context).push(xpRoute(XpArtistPage(url: it.id, name: it.title, thumbnail: it.thumbnail)));
@@ -2747,9 +2747,7 @@ class _XpLyricsViewState extends State<XpLyricsView> {
                       ),
                     ),
                   );
-                  if (on || widget.compact || !lgFull) return line;
-                  final d = (i - cur).abs().clamp(1, 4);
-                  return ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: .5 * d, sigmaY: .5 * d), child: line);
+                  return line;
                 },
               );
             },
@@ -3394,6 +3392,8 @@ class XpCollectionPage extends StatefulWidget {
 }
 
 class _XpCollectionPageState extends State<XpCollectionPage> {
+  Future<List<Map<String, dynamic>>>? _tdAlbums;
+  Future<List<Map<String, dynamic>>>? _tdSingles;
   Future<YtAlbumPage>? _future;
   YtAlbumPage? _page;
   String _filter = '';
@@ -3427,6 +3427,10 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
           _ => Tidal.favorites(),
         };
         _future = f.then((t) => YtAlbumPage(widget.title ?? 'TIDAL', widget.subtitle ?? 'TIDAL', widget.thumbnail, t));
+        if (type == 'artist') {
+          _tdAlbums = Tidal.artistAlbums(id).catchError((_) => <Map<String, dynamic>>[]);
+          _tdSingles = Tidal.artistAlbums(id, singles: true).catchError((_) => <Map<String, dynamic>>[]);
+        }
         break;
       case XpCollKind.liked:
         if (Tidal.status.value.signedIn && Tidal.cachedFavorites == null) {
@@ -3638,7 +3642,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
         final saved = item != null && LibraryStore.isSaved(item);
         final isAlbum = widget.kind == XpCollKind.album;
         // YouTube albums saved as "OLAK5uy" playlists and TIDAL albums get the album layout too.
-        final albumLike = isAlbum || _tdType == 'album' || (widget.kind == XpCollKind.ytPlaylist && (widget.id ?? '').startsWith('OLAK5uy'));
+        final albumLike = isAlbum || _tdType == 'album' || (widget.kind == XpCollKind.ytPlaylist && ((widget.id ?? '').startsWith('OLAK5uy') || (widget.id ?? '').startsWith('MPREb')));
         final mins = all.fold<int>(0, (a, t) => a + t.durationSeconds) ~/ 60;
         final sub = [
           if (isAlbum) ...[
@@ -3667,7 +3671,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
             ListView.builder(
               controller: _sc,
               padding: EdgeInsets.only(top: artistPage ? 0 : top + 58, bottom: 120 + MediaQuery.of(context).padding.bottom),
-              itemCount: tracks.length + 1 + (isAlbum && (_page?.shelves.isNotEmpty ?? false) ? 1 : 0),
+              itemCount: tracks.length + 1 + ((isAlbum && (_page?.shelves.isNotEmpty ?? false)) || artistPage ? 1 : 0),
               itemBuilder: (context, i) {
                 if (i == 0) {
                   final w = MediaQuery.of(context).size.width;
@@ -3839,6 +3843,26 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                   ]);
                 }
                 final k = i - 1;
+                if (k >= tracks.length && artistPage) {
+                  Widget shelf(String title, Future<List<Map<String, dynamic>>>? f) => FutureBuilder<List<Map<String, dynamic>>>(
+                    future: f,
+                    builder: (context, snap) {
+                      final l = snap.data ?? const <Map<String, dynamic>>[];
+                      if (l.isEmpty) return const SizedBox.shrink();
+                      return spShelf(context, title, [
+                        for (final a in l)
+                          SpCard(art: xpUrlArt(a['image'] as String?), title: (a['title'] ?? '').toString(),
+                              sub: (a['year'] ?? '').toString().isNotEmpty ? '${a['year']}' : (a['artist'] ?? '').toString(),
+                              onTap: () => tidalOpen(context, 'album:${a['id']}', (a['title'] ?? '').toString(),
+                                  sub: (a['artist'] ?? '').toString(), image: a['image'] as String?)),
+                      ]);
+                    },
+                  );
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    shelf('Albums', _tdAlbums),
+                    shelf('Singles & EPs', _tdSingles),
+                  ]);
+                }
                 if (k >= tracks.length) {
                   return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     for (final sh in _page!.shelves)
@@ -3947,6 +3971,8 @@ class XpArtistPage extends StatefulWidget {
 
 class _XpArtistPageState extends State<XpArtistPage> {
   late final Future<YtArtistPage> _f = YouTubeMusic.artist(widget.url, widget.name);
+  late final Future<List<YtAlbum>> _albumsAll =
+      YouTubeMusic.artistDiscography(widget.url, singles: false).catchError((_) => <YtAlbum>[]);
   late final Future<List<YtAlbum>> _singles =
       YouTubeMusic.artistDiscography(widget.url, singles: true).catchError((_) => <YtAlbum>[]);
   bool _allSongs = false;
@@ -4057,6 +4083,19 @@ class _XpArtistPageState extends State<XpArtistPage> {
                             onTap: () => _openAlbum(a)),
                     ]),
                   ],
+                  if ((p?.albums ?? const []).isEmpty)
+                    FutureBuilder<List<YtAlbum>>(
+                      future: _albumsAll,
+                      builder: (context, s) {
+                        final list = s.data ?? const <YtAlbum>[];
+                        if (list.isEmpty) return const SizedBox.shrink();
+                        return spShelf(context, 'Albums', [
+                          for (final a in list)
+                            SpCard(art: xpUrlArt(a.thumbnail), title: a.title, sub: a.artist, onTap: () => _openAlbum(a)),
+                        ], onViewAll: () => Navigator.of(context)
+                            .push(xpRoute(XpDiscographyPage(url: widget.url, name: p?.name ?? widget.name, singles: false))));
+                      },
+                    ),
                   FutureBuilder<List<YtAlbum>>(
                     future: _singles,
                     builder: (context, s) {
@@ -4080,7 +4119,15 @@ class _XpArtistPageState extends State<XpArtistPage> {
                     },
                   ),
                   for (final sh in p?.shelves ?? const <YtShelf>[])
-                    if (sh.items.isNotEmpty) XpShelf(shelf: sh, shapeIndex: sh.title.length),
+                    if (sh.items.isNotEmpty)
+                      RegExp(r'album|single|\bep', caseSensitive: false).hasMatch(sh.title)
+                          // Shown above from the full discography; keep the page's own shelf only if that came back empty.
+                          ? FutureBuilder<List<YtAlbum>>(
+                              future: RegExp('album', caseSensitive: false).hasMatch(sh.title) ? _albumsAll : _singles,
+                              builder: (context, d) => d.connectionState == ConnectionState.done && (d.data ?? const []).isEmpty
+                                  ? XpShelf(shelf: sh, shapeIndex: sh.title.length)
+                                  : const SizedBox.shrink())
+                          : XpShelf(shelf: sh, shapeIndex: sh.title.length),
                   if ((p?.description ?? '').isNotEmpty) ...[
                     xpSection(context, 'About'),
                     Padding(
@@ -4406,6 +4453,8 @@ class XpSettingsPage extends StatelessWidget {
           ),
           xpSettingsToggle(context, Icons.palette_outlined, 'Accent from album art', 'Changes with every song',
               appState.b('xp_dynamic', false), (v) => appState.setB('xp_dynamic', v)),
+          xpSettingsToggle(context, Icons.blur_on_rounded, 'Glass blur', 'Blur behind the tab bar and mini player. Off is faster on older phones',
+              appState.b('lg_blur', true), (v) => appState.setB('lg_blur', v)),
           xpSettingsRow(context, Icons.auto_awesome_rounded, 'Animations',
               const {'full': 'Full', 'reduced': 'Reduced', 'off': 'Off'}[appState.str('lg_motion', 'full')] ?? 'Full',
               () => showXpChoiceSheet(context, 'Animations', 'lg_motion', 'full', const [
@@ -6832,6 +6881,8 @@ class Tidal {
   static Future<List<Map<String, dynamic>>> artists() async => _maps(await _ch.invokeMethod('artists'));
   static Future<List<TrackItem>> playlistTracks(String id) async => _tracks(await _ch.invokeMethod('playlistTracks', {'id': id}));
   static Future<List<TrackItem>> albumTracks(String id) async => _tracks(await _ch.invokeMethod('albumTracks', {'id': id}));
+  static Future<List<Map<String, dynamic>>> artistAlbums(String id, {bool singles = false}) async =>
+      _maps(await _ch.invokeMethod('artistAlbums', {'id': id, 'singles': singles}));
   static Future<List<TrackItem>> artistTracks(String id) async => _tracks(await _ch.invokeMethod('artistTracks', {'id': id}));
 
   static Future<Map<String, dynamic>> search(String q) async =>

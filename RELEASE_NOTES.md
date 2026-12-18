@@ -1,3 +1,15 @@
+# AlexLMP Revived 2.9.1
+
+- Spotify-style save button in the player and mini player: tap once to save to Liked songs (the circle fills with a check), tap again to add it to any playlist on TIDAL, YouTube Music or this phone, or to remove it
+- Much smoother: real blur is now only behind the tab bar and mini player, everything else is drawn glass, and the glow no longer repaints every frame
+- Better liquid glass: thicker rim with a light streak, light pooling at the bottom edge and a faint rainbow tint along the rim; the sliding pill looks like a droplet
+- New setting: Glass blur (Settings > Appearance), turn it off for extra speed on older phones
+- Artist pages show Albums and Singles & EPs again (YouTube Music), and TIDAL artists now show their albums and singles too
+- Albums no longer open or show as playlists
+- The player cover stays still (no more pulsing or zooming)
+
+If you enjoy the app, consider supporting development. <3
+
 # AlexLMP Revived 2.9.0
 
 ## Liquid glass

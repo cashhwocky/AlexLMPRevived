@@ -84,6 +84,7 @@ object TidalBridge {
                     "albumTracks" -> albumTracks(call.argument<String>("id") ?: "")
                     "artists" -> artists()
                     "artistTracks" -> artistTracks(call.argument<String>("id") ?: "")
+                    "artistAlbums" -> artistAlbums(call.argument<String>("id") ?: "", call.argument<Boolean>("singles") ?: false)
                     "search" -> search(call.argument<String>("query") ?: "")
                     "stream" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS")["url"]
                     "streamInfo" -> stream(call.argument<String>("id") ?: "", call.argument<String>("quality") ?: "LOSSLESS", call.argument<Boolean>("strict") ?: false)
@@ -439,6 +440,22 @@ object TidalBridge {
             val a = items.optJSONObject(i)?.optJSONObject("item") ?: return@mapNotNull null
             mapOf("id" to a.opt("id")?.toString(), "name" to a.optString("name"), "image" to img(a.optString("picture"), "750x750"))
         }
+    }
+
+    /** An artist's albums, or their singles and EPs, newest first. */
+    private fun artistAlbums(id: String, singles: Boolean): List<Map<String, Any?>> {
+        val params = mutableMapOf("limit" to "50", "offset" to "0")
+        if (singles) params["filter"] = "EPSANDSINGLES"
+        val r = req("GET", "/artists/$id/albums", params)
+        val items = r.optJSONArray("items") ?: return emptyList()
+        val out = ArrayList<Map<String, Any?>>()
+        val seen = HashSet<String>()
+        for (i in 0 until items.length()) {
+            val a = items.optJSONObject(i) ?: continue
+            if (!seen.add(a.optString("title").lowercase())) continue
+            out.add(albumMap(a) + ("year" to a.optString("releaseDate").take(4)))
+        }
+        return out
     }
 
     private fun artistTracks(id: String): List<Map<String, Any?>> {

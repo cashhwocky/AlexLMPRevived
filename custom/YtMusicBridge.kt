@@ -2380,6 +2380,7 @@ object Account {
             var kind = ""
             for (t in all(c, "musicTwoRowItemRenderer")) {
                 val nav = t.optJSONObject("navigationEndpoint")
+                    ?: t.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optJSONObject("navigationEndpoint")
                 val browse = nav?.optJSONObject("browseEndpoint")?.optString("browseId") ?: ""
                 val videoId = nav?.optJSONObject("watchEndpoint")?.optString("videoId") ?: ""
                 val itemKind = when {
@@ -2434,7 +2435,8 @@ object Account {
 
         fun addItems(node: Any?) {
             for (t in all(node, "musicTwoRowItemRenderer")) {
-                val browse = t.optJSONObject("navigationEndpoint")
+                val browse = (t.optJSONObject("navigationEndpoint")
+                    ?: t.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optJSONObject("navigationEndpoint"))
                     ?.optJSONObject("browseEndpoint")?.optString("browseId") ?: ""
                 if (!browse.startsWith("MPREb_") || !seen.add(browse)) continue
                 val subtitle = text(t.optJSONObject("subtitle"))
