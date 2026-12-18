@@ -36,7 +36,7 @@ ColorScheme _xpSchemeFor(Color seed) {
     var cs = ColorScheme.fromSeed(seedColor: seed, brightness: light ? Brightness.light : Brightness.dark);
     if (stream) {
       // Neutral greys like a normal streaming app; colour only as accent.
-      final pick = Color(appState.intOf('xp_accent', 0xFFFF6B3D));
+      final pick = Color(appState.intOf('xp_accent', 0xFFFF7A45));
       final accent = dyn ? cs.primary : (appState.intOf('xp_accent', 0) == 0 ? (light ? const Color(0xFFAD452B) : const Color(0xFFFF987A)) : pick);
       cs = light
           ? cs.copyWith(
@@ -54,11 +54,11 @@ ColorScheme _xpSchemeFor(Color seed) {
               primaryContainer: const Color(0xFF392521), onPrimaryContainer: const Color(0xFFFFDCD0),
               secondaryContainer: const Color(0xFF1C1C1C), onSecondaryContainer: Colors.white,
               tertiaryContainer: const Color(0xFF1C1C1C), onTertiaryContainer: Colors.white,
-              surface: Colors.black, onSurface: Colors.white, onSurfaceVariant: const Color(0xFF9A9A9A),
-              surfaceContainerLowest: Colors.black, surfaceContainerLow: const Color(0xFF101012),
-              surfaceContainer: const Color(0xFF161619), surfaceContainerHigh: const Color(0xFF25262E),
-              surfaceContainerHighest: const Color(0xFF282828), outline: const Color(0xFF5A5A5A),
-              outlineVariant: const Color(0xFF222222));
+              surface: const Color(0xFF121212), onSurface: Colors.white, onSurfaceVariant: const Color(0xFFA7A7A7),
+              surfaceContainerLowest: const Color(0xFF0A0A0A), surfaceContainerLow: const Color(0xFF181818),
+              surfaceContainer: const Color(0xFF1F1F1F), surfaceContainerHigh: const Color(0xFF2A2A2A),
+              surfaceContainerHighest: const Color(0xFF333333), outline: const Color(0xFF5A5A5A),
+              outlineVariant: const Color(0xFF2A2A2A));
       return cs;
     }
     if (!dyn && seed.value == kXpDefaultSeed.value) {
@@ -972,7 +972,7 @@ Widget xpSection(BuildContext context, String title, {String? action, VoidCallba
   return Padding(
     padding: const EdgeInsets.fromLTRB(17, 24, 17, 12),
     child: Row(children: [
-      Expanded(child: Text(title, style: xpT(20, w: FontWeight.w700, ls: -.4))),
+      Expanded(child: Text(title, style: xpT(26, w: FontWeight.w900, ls: -1.1, h: 1.0))),
       if (action != null)
         XpPress(
           onTap: onAction,
@@ -2428,7 +2428,8 @@ const List<(String, String, String, IconData)> kPmLayouts = [
 
 // Optional visual treatments. The existing player remains the default.
 const _xpPlayerLooks = <(String, String, String, IconData)>[
-  ('revived', 'Default', 'Clean artwork, simple controls and stream information', Icons.music_note_rounded),
+  ('bigtype', 'Big type', 'Big bold title over the cover, color from the album, white play button', Icons.title_rounded),
+  ('revived', 'Revived', 'Clean artwork, simple controls and stream information', Icons.music_note_rounded),
   ('pulse', 'Pulse', 'AlexLMP signature player with a floating artwork frame and control deck', Icons.graphic_eq_rounded),
   ('classic', 'Classic', 'Square artwork, ambient color and an integrated queue', Icons.crop_square_rounded),
   ('afterglow', 'Afterglow', 'Full-bleed artwork that fades behind playback controls', Icons.gradient_rounded),
@@ -2437,8 +2438,12 @@ const _xpPlayerLooks = <(String, String, String, IconData)>[
 ];
 
 String get _xpPlayerLook {
-  final value = appState.str('xp_player_look', 'revived');
-  return _xpPlayerLooks.any((option) => option.$1 == value) ? value : 'revived';
+  if (!appState.b('bigtype_v1')) {
+    appState.setB('bigtype_v1', true);
+    appState.setStr('xp_player_look', 'bigtype');
+  }
+  final value = appState.str('xp_player_look', 'bigtype');
+  return _xpPlayerLooks.any((option) => option.$1 == value) ? value : 'bigtype';
 }
 
 class _XpPlayerBackdrop extends StatefulWidget {
@@ -3740,7 +3745,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(widget.kind == XpCollKind.liked ? 'Your collection' : isAlbum || _tdType == 'album' ? 'Album' : _tdType == 'artist' ? 'Artist' : 'Playlist', style: xpT(12, c: cs.onSurfaceVariant)),
                         const SizedBox(height: 5),
-                        Text(_title, maxLines: 3, overflow: TextOverflow.ellipsis, style: xpT(26, w: FontWeight.w700, h: 1.12)),
+                        Text(_title, maxLines: 3, overflow: TextOverflow.ellipsis, style: xpT(34, w: FontWeight.w900, ls: -1.5, h: 1.0)),
                         if (sub.isNotEmpty) GestureDetector(onTap: isAlbum && _page?.artistUrl != null ? () => Navigator.of(context).push(xpRoute(XpArtistPage(url: _page!.artistUrl!, name: _page!.artist))) : null, child: Text(sub, maxLines: 2, style: xpT(13, c: cs.onSurfaceVariant))),
                         const SizedBox(height: 7), Text(loading ? 'Loading…' : info, style: xpT(12, c: cs.onSurfaceVariant)),
                         if (isAlbum && _page != null) ReleaseDateText(title: _title, artist: _page!.artist, year: _page!.year, style: xpT(12, c: cs.onSurfaceVariant)),
@@ -4064,7 +4069,7 @@ class _XpArtistPageState extends State<XpArtistPage> {
                         bottom: 10,
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(p?.name ?? widget.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                              style: xpT(32, w: FontWeight.w700, h: 1.05, c: Colors.white).copyWith(shadows: const [
+                              style: xpT(48, w: FontWeight.w900, ls: -2.2, h: .95, c: Colors.white).copyWith(shadows: const [
                                 Shadow(color: Colors.black54, blurRadius: 20),
                               ])),
                           if (followers != null && followers.isNotEmpty)
@@ -4477,7 +4482,7 @@ class XpSettingsPage extends StatelessWidget {
                         color: c,
                         shape: BoxShape.circle,
                         border: Border.all(
-                            color: appState.intOf('xp_accent', 0xFFFF6B3D) == c.value && !appState.b('xp_dynamic', false)
+                            color: appState.intOf('xp_accent', 0xFFFF7A45) == c.value && !appState.b('xp_dynamic', false)
                                 ? context.cs.onSurface
                                 : Colors.transparent,
                             width: 3),
@@ -4829,20 +4834,22 @@ class _SpNavState extends State<_SpNav> {
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
     (Icons.search_rounded, Icons.search_rounded, 'Search'),
-    (Icons.bookmark_border_rounded, Icons.bookmark_rounded, 'Library'),
+    (Icons.library_music_outlined, Icons.library_music_rounded, 'Your Library'),
   ];
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    return ColoredBox(color: cs.surface, child: SafeArea(
-      top: false, child: SizedBox(height: 58, child: Row(children: [
+    return DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+        colors: [cs.surface.withOpacity(.0), cs.surface.withOpacity(.94), cs.surface], stops: const [0, .3, 1])), child: SafeArea(
+      top: false, child: SizedBox(height: 62, child: Row(children: [
         for (var i = 0; i < _items.length; i++)
           Expanded(child: Semantics(button: true, selected: i == widget.current,
             child: InkWell(onTap: () => widget.onSelect(i),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(i == widget.current ? _items[i].$2 : _items[i].$1, size: 24, color: i == widget.current ? cs.onSurface : cs.onSurfaceVariant),
-                const SizedBox(height: 2),
-                Text(_items[i].$3, style: xpT(11, w: FontWeight.w500, c: i == widget.current ? cs.onSurface : cs.onSurfaceVariant)),
+                AnimatedScale(scale: i == widget.current ? 1.08 : 1, duration: const Duration(milliseconds: 220),
+                  child: Icon(i == widget.current ? _items[i].$2 : _items[i].$1, size: 26, color: i == widget.current ? cs.onSurface : cs.onSurfaceVariant)),
+                const SizedBox(height: 3),
+                Text(_items[i].$3, style: xpT(10.5, w: i == widget.current ? FontWeight.w700 : FontWeight.w500, c: i == widget.current ? cs.onSurface : cs.onSurfaceVariant)),
               ]),
             ),
           )),
@@ -4895,14 +4902,15 @@ class _SpMiniPlayerState extends State<SpMiniPlayer> with SingleTickerProviderSt
             if ((d.primaryVelocity ?? 0) < -300) openPlayer(context);
           },
           onTap: () => openPlayer(context),
-          child: Container(
-            height: 59,
-            margin: const EdgeInsets.fromLTRB(9, 0, 9, 5),
+          child: FutureBuilder<Color?>(key: ValueKey(t.id), future: spArtColor(t), initialData: spArtColorNow(t),
+            builder: (context, tint) => AnimatedContainer(
+            duration: const Duration(milliseconds: 450),
+            height: 58,
+            margin: const EdgeInsets.fromLTRB(8, 0, 8, 4),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: cs.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: cs.outlineVariant),
+              color: tint.data == null ? cs.surfaceContainerHigh : spWash(tint.data!, .35),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Stack(children: [
               AnimatedBuilder(
@@ -4914,9 +4922,9 @@ class _SpMiniPlayerState extends State<SpMiniPlayer> with SingleTickerProviderSt
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(14, w: FontWeight.w600)),
+                      Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(14, w: FontWeight.w700, c: Colors.white)),
                       Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: xpT(12.5, w: FontWeight.w500, c: cs.onSurfaceVariant)),
+                          style: xpT(12.5, w: FontWeight.w500, c: Colors.white70)),
                     ]),
                   ),
                   XpIconBtn(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -4946,18 +4954,15 @@ class _SpMiniPlayerState extends State<SpMiniPlayer> with SingleTickerProviderSt
                     final pos = s.data ?? Duration.zero;
                     final dur = audioHandler.player.duration ?? Duration(seconds: max(1, t.durationSeconds));
                     final v = (pos.inMilliseconds / max(1, dur.inMilliseconds)).clamp(0.0, 1.0);
-                    return Align(
-                      alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
-                        widthFactor: v,
-                        child: Container(height: 3, decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(2))),
-                      ),
-                    );
+                    return Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Stack(children: [
+                      Container(height: 2, color: Colors.white24),
+                      FractionallySizedBox(widthFactor: v, child: Container(height: 2, color: Colors.white)),
+                    ]));
                   },
                 ),
               ),
             ]),
-          ),
+          )),
         );
       },
     );
@@ -5045,7 +5050,7 @@ Widget spShelf(BuildContext context, String title, List<Widget> cards,
     Padding(
       padding: const EdgeInsets.fromLTRB(18, 26, 18, 12),
       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(19, w: FontWeight.w700))),
+        Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(26, w: FontWeight.w900, ls: -1.1, h: 1.0))),
         if (onViewAll != null)
           GestureDetector(
             onTap: onViewAll,
@@ -5073,7 +5078,7 @@ Widget spHeader(BuildContext context, String title, List<Widget> actions, {VoidC
     padding: EdgeInsets.fromLTRB(onBack == null ? 18 : 4, top + 10, 6, 6),
     child: Row(children: [
       if (onBack != null) IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: onBack),
-      Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(30, w: FontWeight.w700, ls: -0.6))),
+      Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(38, w: FontWeight.w900, ls: -1.8, h: 1.0))),
       ...actions,
     ]),
   );
@@ -5180,19 +5185,23 @@ class _SpHomePageState extends State<SpHomePage> {
               child: ListView(
                 padding: EdgeInsets.only(bottom: xpBottomPad(context)),
                 children: [
-                  Padding(padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 9, 12),
+                  Padding(padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 8, 0),
                     child: Row(children: [
-                      AnimatedAppIcon(style: appIconStyle(), size: 30),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text('AlexLMP', style: xpT(23, w: FontWeight.w700, ls: -.65))),
+                      XpPress(onTap: () => Navigator.of(context).push(xpRoute(const XpSettingsPage())),
+                        child: CircleAvatar(radius: 16, backgroundColor: cs.primary,
+                          child: Text(spFirstName().characters.first.toUpperCase(), style: xpT(14, w: FontWeight.w800, c: cs.onPrimary)))),
+                      const SizedBox(width: 10),
+                      Expanded(child: SizedBox(height: 34, child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+                        for (final (i, label) in const ['For you', 'Discover', 'New releases'].indexed)
+                          spChip(context, label, _homeSection == i, () => setState(() => _homeSection = i)),
+                      ])))),
                       spAction(context, Icons.history_rounded, 'History', () => _openHistory(context)),
-                      spAction(context, Icons.account_circle_outlined, 'Settings and accounts', () => Navigator.of(context).push(xpRoute(const XpSettingsPage()))),
                     ])),
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 17), child: Row(children: [
-                    for (final (i, label) in const ['For you', 'Discover', 'New releases'].indexed)
-                      Expanded(child: InkWell(onTap: () => setState(() => _homeSection = i),
-                        child: Container(padding: const EdgeInsets.only(top: 8, bottom: 12), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _homeSection == i ? cs.primary : cs.outlineVariant, width: 2))), child: Text(label, textAlign: TextAlign.center, style: xpT(13, w: _homeSection == i ? FontWeight.w700 : FontWeight.w500, c: _homeSection == i ? cs.onSurface : cs.onSurfaceVariant))))),
-                  ])),
+                  Padding(padding: const EdgeInsets.fromLTRB(18, 18, 18, 6),
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: '${spGreetingShort()},\n'),
+                      TextSpan(text: '${spFirstName()}.', style: TextStyle(color: cs.primary)),
+                    ]), style: xpT(46, w: FontWeight.w900, ls: -2.2, h: .95))),
                   if (_homeSection == 0) ...[
                     if (appState.b('revived_home_recent', true)) ..._revivedRecent(context),
                     Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: ListTile(contentPadding: EdgeInsets.zero,
@@ -5236,19 +5245,25 @@ class _SpHomePageState extends State<SpHomePage> {
   List<Widget> _revivedRecent(BuildContext context) {
     final list = _historyTracks().take(6).toList();
     if (list.isEmpty) return const [];
+    final cs = context.cs;
     return [
-      xpSection(context, 'Recently played', action: 'See all', onAction: () => _openHistory(context)),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: GridView.builder(
+      Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: GridView.builder(
         padding: EdgeInsets.zero, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 10, childAspectRatio: .73),
-        itemCount: list.length, itemBuilder: (context, i) => LayoutBuilder(builder: (context, box) =>
-          InkWell(onTap:()=>xpPlay(list,i),onLongPress:()=>showXpTrackMenu(context,list[i]),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            SizedBox(height:box.maxWidth,width:box.maxWidth,child:ClipRRect(borderRadius:BorderRadius.circular(7),child:Stack(fit:StackFit.expand,children:[
-              xpTrackArt(list[i]),Positioned(right:5,bottom:5,child:Container(width:27,height:27,decoration:const BoxDecoration(color:Colors.black54,shape:BoxShape.circle),child:const Icon(Icons.play_arrow_rounded,size:17,color:Colors.white)))
-            ]))),
-            const SizedBox(height:7),Text(list[i].title,maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(12,w:FontWeight.w500)),
-            const SizedBox(height:3),Text(list[i].artist,maxLines:1,overflow:TextOverflow.ellipsis,style:xpT(10,w:FontWeight.w400,c:context.cs.onSurfaceVariant))
-          ]))),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 56),
+        itemCount: list.length,
+        itemBuilder: (context, i) {
+          final playing = audioHandler.currentTrack?.id == list[i].id;
+          return XpPress(amount: .4, onTap: () => xpPlay(list, i), onLongPress: () => showXpTrackMenu(context, list[i]),
+            child: Container(clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(color: Colors.white.withOpacity(.08), borderRadius: BorderRadius.circular(6)),
+              child: Row(children: [
+                SizedBox(width: 56, height: 56, child: xpTrackArt(list[i])),
+                const SizedBox(width: 10),
+                Expanded(child: Text(list[i].title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: xpT(13, w: FontWeight.w700, h: 1.15, c: playing ? cs.primary : cs.onSurface))),
+                const SizedBox(width: 8),
+              ])));
+        },
       )),
     ];
   }
@@ -5655,7 +5670,7 @@ class _SpLibraryPageState extends State<SpLibraryPage> {
           SliverToBoxAdapter(
             child: spHeader(
               context,
-              kindTitle ?? 'Library',
+              kindTitle ?? 'Your Library',
               [
                 if (widget.kind == null)
                   spAction(context, Icons.search_rounded, 'Search',
@@ -6141,6 +6156,94 @@ class _SpPlayerState extends State<_SpPlayer> {
   }
 
 
+  /// "Big type": oversized title tucked over the bottom of the cover.
+  Widget _bigPortrait(BuildContext context, BoxConstraints bounds) {
+    final t = widget.track;
+    final cs = context.cs;
+    const fg = Colors.white;
+    final compact = bounds.maxHeight < 680;
+    Widget action(IconData icon, String tip, VoidCallback tap, {Color? color, double size = 24}) =>
+        IconButton(tooltip: tip, onPressed: tap, iconSize: size, color: color ?? fg, icon: Icon(icon));
+    final words = t.title.trim();
+    final titleSize = words.length <= 10 ? 60.0 : words.length <= 18 ? 46.0 : 36.0;
+    return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          action(Icons.keyboard_arrow_down_rounded, 'Close', () => Navigator.maybePop(context), size: 30),
+          Expanded(child: Column(children: [
+            Text('PLAYING FROM', style: xpT(10.5, w: FontWeight.w600, ls: 1.2, c: fg.withOpacity(.7))),
+            Text(t.album.isEmpty || t.album == 'Unknown Album' ? (t.isTidal ? 'TIDAL' : t.isYouTube ? 'YouTube Music' : 'This phone') : t.album,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(13, w: FontWeight.w700, c: fg)),
+          ])),
+          action(Icons.more_horiz_rounded, 'More', () => _xpMoreSheet(context, t)),
+        ]),
+        SizedBox(height: compact ? 6 : 14),
+        Expanded(child: LayoutBuilder(builder: (context, box) {
+          final side = max(0.0, min(box.maxWidth, box.maxHeight - titleSize * 0.55));
+          return Stack(clipBehavior: Clip.none, children: [
+            Positioned(left: (box.maxWidth - side) / 2, top: 0, width: side, height: side,
+              child: Container(
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(8),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(.5), blurRadius: 40, offset: const Offset(0, 18))]),
+                child: ClipRRect(borderRadius: BorderRadius.circular(8), child: _art(t, false, false)))),
+            Positioned(left: (box.maxWidth - side) / 2 - 4, right: 0, top: side - titleSize * 1.15,
+              child: GestureDetector(onTap: () => goToAlbum(context, t),
+                child: Text(words, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: xpT(titleSize, w: FontWeight.w900, ls: -titleSize * .05, h: .92, c: fg).copyWith(
+                    shadows: const [Shadow(color: Colors.black54, blurRadius: 24, offset: Offset(0, 6))])))),
+          ]);
+        })),
+        SizedBox(height: compact ? 2 : 6),
+        Row(children: [
+          Expanded(child: GestureDetector(onTap: () => goToArtist(context, t),
+            child: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: xpT(16, w: FontWeight.w600, c: fg.withOpacity(.75))))),
+          ListenableBuilder(listenable: appState, builder: (context, _) {
+            final liked = appState.isLiked(t.id);
+            return action(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, 'Like',
+                () => appState.toggleLike(t.id), color: liked ? cs.primary : fg, size: 28);
+          }),
+        ]),
+        _SpSeek(track: t, slim: true, roundThumb: true),
+        StreamBuilder<PlaybackState>(stream: audioHandler.playbackState, initialData: audioHandler.playbackState.value,
+          builder: (context, snap) {
+            final shuffled = snap.data?.shuffleMode == AudioServiceShuffleMode.all;
+            final repeat = snap.data?.repeatMode ?? AudioServiceRepeatMode.none;
+            return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              action(Icons.shuffle_rounded, 'Shuffle', () => audioHandler.setShuffleMode(shuffled ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all),
+                  color: shuffled ? cs.primary : fg),
+              action(Icons.skip_previous_rounded, 'Previous', () => audioHandler.skipToPrevious(), size: 38),
+              StreamBuilder<PlayerState>(stream: audioHandler.player.playerStateStream, initialData: audioHandler.player.playerState,
+                builder: (context, p) {
+                  final playing = p.data?.playing == true;
+                  final loading = p.data?.processingState == ProcessingState.loading || p.data?.processingState == ProcessingState.buffering;
+                  return XpPress(onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
+                    child: Container(width: 68, height: 68, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: Center(child: loading && playing
+                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2.4))
+                          : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.black, size: 36))));
+                }),
+              action(Icons.skip_next_rounded, 'Next', () => audioHandler.skipToNext(), size: 38),
+              action(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded, 'Repeat',
+                () => audioHandler.setRepeatMode(switch (repeat) {
+                  AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+                  AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
+                  _ => AudioServiceRepeatMode.none,
+                }), color: repeat != AudioServiceRepeatMode.none ? cs.primary : fg),
+            ]);
+          }),
+        SizedBox(height: compact ? 0 : 6),
+        Row(children: [
+          action(Icons.lyrics_outlined, 'Lyrics', () => Navigator.of(context).push(xpRoute(XpLyricsPage(track: t))), color: fg.withOpacity(.8), size: 22),
+          action(Icons.graphic_eq_rounded, 'Sound', () => showXpToolsSheet(context), color: fg.withOpacity(.8), size: 22),
+          const Spacer(),
+          action(Icons.ios_share_rounded, 'Share', () => shareTrack(t), color: fg.withOpacity(.8), size: 22),
+          action(Icons.queue_music_rounded, 'Up next', () => setState(() => _queueOpen = true), color: fg.withOpacity(.8), size: 22),
+        ]),
+      ]),
+    )));
+  }
+
   Widget _revivedPortrait(BuildContext context, BoxConstraints bounds) {
     final t=widget.track;final cs=context.cs;final fg=cs.onSurface;
     final compact=bounds.maxHeight<670;
@@ -6388,6 +6491,7 @@ class _SpPlayerState extends State<_SpPlayer> {
             Text(title, style: xpT(13, w: FontWeight.w500, c: fg)),
           ]))));
     return LayoutBuilder(builder: (context, bounds) {
+      if (widget.look == 'bigtype' && !_queueOpen) return _bigPortrait(context, bounds);
       if (widget.look == 'revived') return _revivedPortrait(context, bounds);
       if (widget.look == 'pulse' && !_queueOpen && bounds.maxHeight >= 510) return _pulsePortrait(context, bounds);
       if (widget.look == 'classic' && !_queueOpen && bounds.maxHeight >= 560 && bounds.maxHeight / bounds.maxWidth >= 1.6) {
@@ -7162,7 +7266,7 @@ class _RevivedSearchHub extends StatelessWidget {
     final useTidal=tidal&&(appState.str('revived_search_service',spTidalFirst()?'tidal':'youtube')=='tidal');
     return Column(children:[
       Padding(padding:EdgeInsets.fromLTRB(16,MediaQuery.of(context).padding.top+8,16,0),child:Row(children:[
-        Expanded(child:Text('Search',style:xpT(27,w:FontWeight.w700))),
+        Expanded(child:Text('Search',style:xpT(38,w:FontWeight.w900,ls:-1.8,h:1.0))),
         if(tidal) TextButton(onPressed:()=>appState.setStr('revived_search_service',useTidal?'youtube':'tidal'),child:Text(useTidal?'Tidal ▾':'YouTube Music ▾')),
         if(!tidal) IconButton(tooltip:'Connect Tidal',onPressed:()=>showTidalSheet(context),icon:const Icon(Icons.person_add_alt_1_rounded)),
       ])),
@@ -7523,7 +7627,7 @@ class _XpPlaylistEditPageState extends State<XpPlaylistEditPage> {
 
 
 const List<Color> kXpAccents = [
-  Color(0xFFFF6B3D), // orange
+  Color(0xFFFF7A45), // orange
   Color(0xFFFF4E6A), // red-pink
   Color(0xFFE57CFF), // violet
   Color(0xFF8C7CFF), // indigo
@@ -7540,3 +7644,19 @@ bool spTidalFirst() => Tidal.status.value.signedIn && !ytAccount.value.signedIn;
 /// Opens the main search (TIDAL when that's the only account, else YouTube Music).
 void spOpenSearch(BuildContext context) => Navigator.of(context).push(xpRoute(
     spTidalFirst() ? const TidalSearchPage() : const Scaffold(body: XpSearchPage(back: true))));
+
+
+String spFirstName() {
+  final n = (ytAccount.value.signedIn ? ytAccount.value.name : null) ?? Tidal.status.value.name ?? '';
+  final first = n.trim().split(RegExp(r'[\s@._]')).firstWhere((p) => p.isNotEmpty, orElse: () => '');
+  if (first.isEmpty) return 'there';
+  return first[0].toUpperCase() + first.substring(1);
+}
+
+String spGreetingShort() {
+  final h = DateTime.now().hour;
+  if (h < 5) return 'Late night';
+  if (h < 12) return 'Morning';
+  if (h < 18) return 'Afternoon';
+  return 'Evening';
+}
