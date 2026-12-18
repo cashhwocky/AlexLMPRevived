@@ -77,6 +77,8 @@ object TidalBridge {
                     "favorites" -> favorites()
                     "favoritesPage" -> favoritesPage(call.argument<Int>("offset") ?: 0, call.argument<String>("account") ?: "")
                     "playlists" -> playlists()
+                    "home" -> home(call.argument<String>("page") ?: "home")
+                    "mixTracks" -> all("/mixes/${call.argument<String>("id") ?: ""}/items", true, max = 200)
                     "playlistTracks" -> playlistTracks(call.argument<String>("id") ?: "")
                     "albums" -> albums()
                     "albumTracks" -> albumTracks(call.argument<String>("id") ?: "")
@@ -363,6 +365,48 @@ object TidalBridge {
             }
             offset += items.length()
             if (items.length() < 50 || offset >= r.optInt("totalNumberOfItems", 0)) break
+        }
+        return out
+    }
+
+    /** TIDAL's own home page (mixes, new albums, playlists, artists) as simple shelves. */
+    private fun home(page: String): List<Map<String, Any?>> {
+        val r = req("GET", "/pages/$page", mapOf("deviceType" to "PHONE", "locale" to "en_US"))
+        val out = ArrayList<Map<String, Any?>>()
+        val rows = r.optJSONArray("rows") ?: return out
+        for (i in 0 until rows.length()) {
+            val mods = rows.optJSONObject(i)?.optJSONArray("modules") ?: continue
+            for (j in 0 until mods.length()) {
+                val m = mods.optJSONObject(j) ?: continue
+                val type = m.optString("type")
+                val title = m.optString("title").takeIf { it != "null" } ?: ""
+                val list = m.optJSONObject("pagedList")?.optJSONArray("items")
+                    ?: m.optJSONArray("items") ?: continue
+                val items = ArrayList<Map<String, Any?>>()
+                for (k in 0 until list.length()) {
+                    var o = list.optJSONObject(k) ?: continue
+                    o.optJSONObject("item")?.let { o = it }
+                    try {
+                        when (type) {
+                            "ALBUM_LIST" -> items.add(albumMap(o) + ("kind" to "album"))
+                            "PLAYLIST_LIST" -> items.add(mapOf(
+                                "kind" to "playlist", "id" to o.optString("uuid"), "title" to o.optString("title"),
+                                "artist" to (o.optJSONObject("creator")?.optString("name")?.takeIf { it != "null" } ?: "TIDAL"),
+                                "image" to (img(o.optString("squareImage")) ?: img(o.optString("image"), "640x428"))))
+                            "MIX_LIST" -> {
+                                val im = o.optJSONObject("images")
+                                val url = (im?.optJSONObject("MEDIUM") ?: im?.optJSONObject("LARGE") ?: im?.optJSONObject("SMALL"))?.optString("url")
+                                items.add(mapOf("kind" to "mix", "id" to o.optString("id"), "title" to o.optString("title"),
+                                    "artist" to (o.optString("subTitle").takeIf { it != "null" } ?: ""), "image" to url))
+                            }
+                            "ARTIST_LIST" -> items.add(mapOf("kind" to "artist", "id" to o.opt("id")?.toString(),
+                                "title" to o.optString("name"), "artist" to "Artist", "image" to img(o.optString("picture"), "750x750")))
+                            "TRACK_LIST" -> track(o)?.let { items.add(it + ("kind" to "track")) }
+                        }
+                    } catch (_: Throwable) {}
+                }
+                if (items.isNotEmpty()) out.add(mapOf("title" to title, "type" to type, "items" to items))
+            }
         }
         return out
     }

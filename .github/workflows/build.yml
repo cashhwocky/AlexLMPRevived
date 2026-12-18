@@ -44,6 +44,7 @@ jobs:
           cp custom/revived_shell.dart app_build/lib/revived_shell.dart
           cp custom/mix_lab.dart app_build/lib/mix_lab.dart
           cp custom/expressive.dart app_build/lib/expressive.dart
+          cp custom/glass.dart app_build/lib/glass.dart
           cp custom/ai_music_chat.dart app_build/lib/ai_music_chat.dart
           cp custom/ai_features.dart app_build/lib/ai_features.dart
           cp custom/AndroidManifest.xml app_build/android/app/src/main/AndroidManifest.xml
@@ -387,6 +388,17 @@ jobs:
 
           print("Applied Pulse default icon (adaptive XML + all mipmap PNGs)")
           PYEOF
+
+      - name: Apply Sunset A app icon
+        run: |
+          R="app_build/android/app/src/main/res"
+          python3 custom/icon/make_sunset_a.py "$R"
+          for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "$R/$d"
+            cp "custom/icon/$d/ic_launcher.png" "$R/$d/ic_launcher.png"
+            cp "custom/icon/$d/ic_launcher_round.png" "$R/$d/ic_launcher_round.png"
+            for a in bloom bitlmp sunset; do cp "custom/icon/$d/ic_launcher.png" "$R/$d/ic_alt_$a.png"; done
+          done
 
       - name: Configure Gradle for Android SDK 35
         run: |

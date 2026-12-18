@@ -1,3 +1,27 @@
+# AlexLMP Revived 2.9.0
+
+## Liquid glass
+A full redesign: clean dark screens with a soft glow of the current cover's colors at the top, and real frosted glass on the controls.
+- Glass tab bar with a liquid pill: tap a tab or drag along the bar, the pill lifts, follows your finger, stretches with speed and springs into place
+- Glass mini player, round glass buttons, glass search bars, glass For you / Discover / New and YTM / TIDAL sliders
+- New player: centered cover that breathes with the music and sinks back on pause, swipe the cover to skip with a slide, glass play button that morphs play and pause, glass seek handle that grows while you drag, Lyrics / Sound / Queue pills
+- The cover flies from the mini player into the player
+- New Queue screen: drag songs to reorder, swipe to remove
+- Lyrics on the cover's color, the current line grows and brightens, the others blur slightly
+- Album and playlist pages: big centered cover, glow from the cover, orange play button, the title slides into the top bar as you scroll
+- Artist pages (YouTube Music and TIDAL): full photo header that moves and blurs as you scroll, big name, glass Follow with a shine
+- Search: colorful genre tiles on both YouTube Music and TIDAL search (no more empty screen), new top result card
+- Settings: profile card, YouTube Music and TIDAL status cards, and Animations: Full, Reduced or Off
+- Pages grow in when you open them, lists and shelves rise in one after another
+- New app icon: Sunset A
+
+## TIDAL
+- Home now shows TIDAL's own home feed (mixes, new albums, playlists, artists) right after the app opens, no need to play a song first
+- TIDAL mixes open and play
+- If TIDAL can't be reached when the app starts, it tries again by itself
+
+If you enjoy the app, consider supporting development. <3
+
 # AlexLMP Revived 2.8.0
 
 ## Big type
