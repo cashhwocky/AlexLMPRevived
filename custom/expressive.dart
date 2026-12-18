@@ -3453,6 +3453,8 @@ class XpCollectionPage extends StatefulWidget {
 }
 
 class _XpCollectionPageState extends State<XpCollectionPage> {
+  Color? _tint;
+  String? _tintFor;
   Future<YtAlbumPage>? _future;
   YtAlbumPage? _page;
   String _filter = '';
@@ -3689,6 +3691,12 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
         if (_sort == 1) tracks = [...tracks]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
         if (_sort == 2) tracks = [...tracks]..sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
         final all = _tracks;
+        if (all.isNotEmpty && _tintFor != all.first.id) {
+          _tintFor = all.first.id;
+          spArtColor(all.first).then((c) {
+            if (c != null && mounted) setState(() => _tint = spWash(c, .2));
+          });
+        }
         final playTracks = widget.kind == XpCollKind.liked && _sourceFilter != 'All' ? tracks : all;
         final tidalLikes = widget.kind == XpCollKind.liked || _tdType == 'favorites';
         final loading = all.isEmpty && (tidalLikes && Tidal.status.value.signedIn ? Tidal.favoritesLoading.value : _future != null && _page == null);
@@ -3726,7 +3734,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [widget.kind == XpCollKind.liked ? const Color(0xFF65508C) : cs.surfaceContainerHigh, cs.surface],
+                      colors: [widget.kind == XpCollKind.liked ? const Color(0xFF5B3F8C) : (_tint ?? cs.surfaceContainerHigh), cs.surface],
                     ),
                   ),
                 ),
@@ -3739,18 +3747,31 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
               itemBuilder: (context, i) {
                 if (i == 0) {
                   return Column(children: [
-                    Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 16), child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                      ClipRRect(borderRadius: BorderRadius.circular(10), child: _cover(min(134.0, MediaQuery.of(context).size.width * .35))),
-                      const SizedBox(width: 16),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(widget.kind == XpCollKind.liked ? 'Your collection' : isAlbum || _tdType == 'album' ? 'Album' : _tdType == 'artist' ? 'Artist' : 'Playlist', style: xpT(12, c: cs.onSurfaceVariant)),
-                        const SizedBox(height: 5),
-                        Text(_title, maxLines: 3, overflow: TextOverflow.ellipsis, style: xpT(34, w: FontWeight.w900, ls: -1.5, h: 1.0)),
+                    if (_tdType == 'artist')
+                      // Artist: full-width photo with the name set big over it.
+                      SizedBox(height: min(360.0, MediaQuery.of(context).size.width * .92), child: Stack(fit: StackFit.expand, children: [
+                        Positioned.fill(child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge, child: _cover(420))),
+                        DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, cs.surface.withOpacity(.15), cs.surface], stops: const [0, .55, 1]))),
+                        Positioned(left: 16, right: 16, bottom: 6, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(_title, maxLines: 2, overflow: TextOverflow.ellipsis, style: xpT(_title.length > 14 ? 44 : 60, w: FontWeight.w900, ls: -2.6, h: .92)),
+                          const SizedBox(height: 6),
+                          Text(loading ? 'Loading…' : '${all.length} popular tracks', style: xpT(13, c: cs.onSurfaceVariant, w: FontWeight.w600)),
+                        ])),
+                      ]))
+                    else
+                      Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 6), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Center(child: Container(
+                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), boxShadow: [BoxShadow(color: Colors.black.withOpacity(.5), blurRadius: 36, offset: const Offset(0, 14))]),
+                          child: ClipRRect(borderRadius: BorderRadius.circular(6), child: _cover(min(240.0, MediaQuery.of(context).size.width * .62))))),
+                        const SizedBox(height: 20),
+                        Text(_title, maxLines: 3, overflow: TextOverflow.ellipsis, style: xpT(_title.length > 22 ? 28 : 36, w: FontWeight.w900, ls: -1.4, h: 1.0)),
+                        const SizedBox(height: 6),
                         if (sub.isNotEmpty) GestureDetector(onTap: isAlbum && _page?.artistUrl != null ? () => Navigator.of(context).push(xpRoute(XpArtistPage(url: _page!.artistUrl!, name: _page!.artist))) : null, child: Text(sub, maxLines: 2, style: xpT(13, c: cs.onSurfaceVariant))),
-                        const SizedBox(height: 7), Text(loading ? 'Loading…' : info, style: xpT(12, c: cs.onSurfaceVariant)),
+                        const SizedBox(height: 4),
+                        Text([widget.kind == XpCollKind.liked ? 'Your collection' : isAlbum || _tdType == 'album' ? 'Album' : 'Playlist', if (!loading) info].join(' · '), style: xpT(12.5, c: cs.onSurfaceVariant)),
                         if (isAlbum && _page != null) ReleaseDateText(title: _title, artist: _page!.artist, year: _page!.year, style: xpT(12, c: cs.onSurfaceVariant)),
                       ])),
-                    ])),
                     if (tidalLikes && Tidal.status.value.signedIn) ...[
                       if (Tidal.favoritesLoading.value) Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 0), child: Column(children: [
                         const LinearProgressIndicator(minHeight: 2), const SizedBox(height: 6),
@@ -3760,52 +3781,7 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                       if (!Tidal.favoritesLoading.value) TextButton.icon(onPressed: () { unawaited(Tidal.favorites().then((_) {}, onError: (Object e, StackTrace st) {})); }, icon: const Icon(Icons.refresh_rounded, size: 18), label: const Text('Sync Tidal favorites')),
                     ],
                     if (widget.kind == XpCollKind.liked) SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [for (final label in const ['All','Tidal','YouTube Music','Local']) spChip(context, label, _sourceFilter == label, () => setState(() => _sourceFilter = label))])),
-                    const SizedBox(height: 18),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: Row(children: [
-                        Expanded(
-                          child: XpPress(
-                            onTap: () {
-                              if(playTracks.isEmpty)return;
-                              xpPlay(playTracks, 0);
-                              openPlayer(context);
-                            },
-                            child: Container(
-                              height: 48,
-                              decoration: BoxDecoration(color: cs.onSurface, borderRadius: BorderRadius.circular(24)),
-                              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                Icon(Icons.play_arrow_rounded, color: cs.surface),
-                                const SizedBox(width: 6),
-                                Text('Play', style: xpT(15, w: FontWeight.w700, c: cs.surface)),
-                              ]),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: XpPress(
-                            onTap: () {
-                              if(playTracks.isEmpty)return;
-                              xpPlay(playTracks, 0, shuffle: true);
-                              openPlayer(context);
-                            },
-                            child: Container(
-                              height: 48,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(color: cs.outline.withOpacity(0.6)),
-                              ),
-                              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                Icon(Icons.shuffle_rounded, color: cs.onSurface, size: 20),
-                                const SizedBox(width: 8),
-                                Text('Shuffle', style: xpT(15, w: FontWeight.w700)),
-                              ]),
-                            ),
-                          ),
-                        ),
-                      ]),
-                    ),
+                    const SizedBox(height: 6),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
                       child: Row(children: [
@@ -3854,8 +3830,21 @@ class _XpCollectionPageState extends State<XpCollectionPage> {
                         if (widget.kind != XpCollKind.downloads)
                           XpIconBtn(Icons.download_outlined, size: 46, bg: Colors.transparent, fg: cs.onSurface, tip: 'Download',
                               onTap: () => OfflineStore.downloadAll(all)),
-                        const Spacer(),
                         XpIconBtn(Icons.more_horiz_rounded, size: 46, bg: Colors.transparent, fg: cs.onSurface, onTap: _more),
+                        const Spacer(),
+                        XpIconBtn(Icons.shuffle_rounded, size: 46, bg: Colors.transparent, fg: cs.primary, tip: 'Shuffle', onTap: () {
+                          if (playTracks.isEmpty) return;
+                          xpPlay(playTracks, 0, shuffle: true);
+                          openPlayer(context);
+                        }),
+                        const SizedBox(width: 6),
+                        XpPress(onTap: () {
+                          if (playTracks.isEmpty) return;
+                          xpPlay(playTracks, 0);
+                          openPlayer(context);
+                        }, child: Container(width: 56, height: 56, decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
+                          child: Icon(Icons.play_arrow_rounded, color: cs.onPrimary, size: 32))),
+                        const SizedBox(width: 6),
                       ]),
                     ),
                     if (!isAlbum && all.length > 8)
