@@ -1,3 +1,18 @@
+# AlexLMP Revived 2.8.0
+
+## Big type
+A cleaner, more professional look across the app, with oversized bold type as AlexLMP's own touch.
+- New default player: the song title sits big and bold over the bottom of the cover, the background takes the cover's color, white play button, heart in your accent color, lyrics, sound, share and queue underneath
+- Home opens with a big greeting ("Evening, Alex."), chips for For you / Discover / New releases, and quick tiles for what you played last
+- Big bold section titles on every screen, and big titles on Search, Your Library, albums, playlists and artists
+- Mini player takes the color of the album cover, with a thin progress line
+- Calmer dark grey background and the AlexLMP orange accent
+- Bottom bar: Home, Search, Your Library
+
+Your previous player looks are still in Settings.
+
+If you enjoy the app, consider supporting development. <3
+
 # AlexLMP Revived 2.6.2
 
 - Bigger search bar in Explore
